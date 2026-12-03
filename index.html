@@ -345,16 +345,36 @@ try{
 const auth = firebaseReady ? firebase.auth() : null;
 const db = firebaseReady ? firebase.firestore() : null;
 if(db){
-  db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+  // Sem persistência offline: o cache IndexedDB (sobretudo com vários separadores) é a causa conhecida
+  // de "FIRESTORE INTERNAL ASSERTION FAILED" no SDK 10.x. O sistema trabalha ligado à Internet.
+  // Limpa, uma única vez, o cache antigo que ficou guardado neste navegador.
+  try{
+    if(!localStorage.getItem('mb_cache_limpo_v2') && indexedDB.databases){
+      indexedDB.databases().then(l=>(l||[]).forEach(x=>{ if(x.name && x.name.indexOf('firestore/')===0) indexedDB.deleteDatabase(x.name); }))
+        .finally(()=>{ try{localStorage.setItem('mb_cache_limpo_v2','1');}catch(e){} });
+    }
+  }catch(e){}
 }
 
 /* ---------------------------------------------------------------
    2. CONSTANTES DO DOMÍNIO
 ---------------------------------------------------------------- */
-const NIVEIS_TURMA = [
+const DEFAULT_NIVEIS = [
   "Berçário","Infantil 1","Infantil 2","Infantil 3","Pré-Escolar",
   "1ª Classe","2ª Classe","3ª Classe","4ª Classe","5ª Classe","6ª Classe","7ª Classe"
 ];
+// Classes/níveis editáveis pelo Pedagógico (guardadas em config/niveis). "grupo" decide a coluna
+// da tabela de encargos da ficha de matrícula (Berçário / Infantil-Pré-Escolar / Ensino Primário).
+const GRUPOS_NIVEL = [['bercario','Berçário'],['infantil','Infantil / Pré-Escolar'],['primario','Ensino Primário']];
+function grupoPadrao(n){ n=String(n||''); if(n==='Berçário') return 'bercario'; if(/^infantil|pr[ée]/i.test(n)) return 'infantil'; return 'primario'; }
+function listaNiveis(){
+  const c = state.niveisCfg;
+  if(c && Array.isArray(c.lista) && c.lista.length)
+    return c.lista.filter(x=>x && x.nome).map(x=>({nome:String(x.nome), grupo:x.grupo||grupoPadrao(x.nome)}));
+  return DEFAULT_NIVEIS.map(n=>({nome:n, grupo:grupoPadrao(n)}));
+}
+function getNiveis(){ return listaNiveis().map(x=>x.nome); }
+function grupoDoNivel(n){ const x=listaNiveis().find(y=>y.nome===n); return x? x.grupo : grupoPadrao(n); }
 // Dados extraídos do ficheiro Excel "Base_de_dados_2026_Agosto.xlsx" enviado pelo Director,
 // usados apenas pelo importador em Configurações → Importar Dados (import único, não sincronização).
 const IMPORT_ALUNOS = [{"nome": "Adriela Dalina Blaunde", "codigoAntigo": "3000226004", "dataNascimento": "2020-10-29", "genero": "Feminino", "turmaOriginal": "1", "religiao": "Muculmano", "encarregadoNome": "BLAUNDE BLAUNDE", "encarregadoContacto": "878860228", "endereco": "MARRERE FABRICA DE CERVEJAS", "observacoes": "", "estado": "ativo"}, {"nome": "Alaires da Ester Domingos", "codigoAntigo": "2001224003", "dataNascimento": "2021-12-15", "genero": "Feminino", "turmaOriginal": "4", "religiao": "Laico", "encarregadoNome": "Domingos Ferderico Marcos", "encarregadoContacto": "876175846", "endereco": "Marrere- Nampula-Unilurio", "observacoes": "", "estado": "ativo"}, {"nome": "Alanah Assuate Impissa", "codigoAntigo": "2000325030", "dataNascimento": "2021-01-12", "genero": "Feminino", "turmaOriginal": "4", "religiao": "Muculmano", "encarregadoNome": "Amina Assuate Momade", "encarregadoContacto": "874477922", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "AMIRA BLAUNDE JOAO BLAUNDE", "codigoAntigo": "2000326019", "dataNascimento": "2022-09-12", "genero": "Feminino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "BLAUNDE JOAO E FATIMA ASSANE CHIRICATE", "encarregadoContacto": "878860228", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Anaya da Lonesia Constantino", "codigoAntigo": "3000126003", "dataNascimento": "2020-10-30", "genero": "Feminino", "turmaOriginal": "6", "religiao": "", "encarregadoNome": "Dercio constantino Agusto/Lonesia Cremildo Rmigio", "encarregadoContacto": "849503304", "endereco": "Marrere", "observacoes": "Problemas de saúde: PAPA DE FARINHA DE MILHO", "estado": "ativo"}, {"nome": "Assma I. Saide", "codigoAntigo": "3000126002", "dataNascimento": "2020-10-31", "genero": "Feminino", "turmaOriginal": "6", "religiao": "Muculmano", "encarregadoNome": "Iacumba Saide", "encarregadoContacto": "879707007", "endereco": "Marrere", "observacoes": "Problemas de saúde: Alergias de poeiras, comidas", "estado": "ativo"}, {"nome": "Ayanne da Fatima Hermenigildo", "codigoAntigo": "2000125004", "dataNascimento": "2022-05-13", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Sabrina Amisse Mussa", "encarregadoContacto": "879037690", "endereco": "Marrere- Muepelume", "observacoes": "Problemas de saúde: Alergico a camarao e carapau", "estado": "ativo"}, {"nome": "Ayla Angelina Alibay Abacar", "codigoAntigo": "2000125018", "dataNascimento": "2021-01-26", "genero": "Feminino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "ALIBAY ABACAR", "encarregadoContacto": "864254466", "endereco": "MARRERE EXPANSAO ESOLA PEDREIRA", "observacoes": "", "estado": "ativo"}, {"nome": "AYLLA FABIAO VILANCELOS", "codigoAntigo": "2000326018", "dataNascimento": "2023-08-08", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "EMILIANA FABIAO", "encarregadoContacto": "845863113/863308832", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "BARONY BARAO CAMILO", "codigoAntigo": "2000326015", "dataNascimento": "2025-03-19", "genero": "Masculino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "BARAO N. CAMILO E MINORCA R. MARENJA", "encarregadoContacto": "877190910/866838981", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Bezalel Aldalio Obra", "codigoAntigo": "2000126006", "dataNascimento": "2022-10-07", "genero": "Masculino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Aldalio B. Obra/Nazina F.C.S. Obra", "encarregadoContacto": "840451443/845064118", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Cidalia Juma Albino Macuta", "codigoAntigo": "2000125013", "dataNascimento": "2021-02-04", "genero": "Feminino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Juma Albino Macuta e faita Abdul", "encarregadoContacto": "879966983", "endereco": "Marrere padres", "observacoes": "", "estado": "ativo"}, {"nome": "CLEVA DE MARGARIDA ILTON ZAQUEU", "codigoAntigo": "2000326016", "dataNascimento": "2024-04-16", "genero": "Feminino", "turmaOriginal": "2", "religiao": "", "encarregadoNome": "CLESIO ILTON ZAQUEU E VELTA ANSELMO", "encarregadoContacto": "844490017/845122885", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Daylane de Merchin Teodosio", "codigoAntigo": "2001225039", "dataNascimento": "2021-09-26", "genero": "Feminino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Maria Lavena", "encarregadoContacto": "862866665", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "DENZEL NIPERUA SAIDE RAFAEL", "codigoAntigo": "2000326020", "dataNascimento": "2022-03-30", "genero": "Masculino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "SAIDE RAFAEL DANGO E JOANA CALISTO NIPERUA", "encarregadoContacto": "864131180", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "DILARA BENTO DE MORAIS", "codigoAntigo": "2000225028", "dataNascimento": "2022-02-09", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Sanifa Felizardo Mona", "encarregadoContacto": "874256830", "endereco": "marrere expansao", "observacoes": "Problemas de saúde: Alargica de a peixes e camaroes", "estado": "ativo"}, {"nome": "Edhen Kayon Belmonte de Sousa", "codigoAntigo": "3000226006", "dataNascimento": "2020-08-04", "genero": "Masculino", "turmaOriginal": "5", "religiao": "Muculmano", "encarregadoNome": "Jessica Cinica Belmonte", "encarregadoContacto": "842582274", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "ELIANE DA AIDA MAURO NJELEZI", "codigoAntigo": "2000125016", "dataNascimento": "2021-07-06", "genero": "Feminino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Aida João Capial", "encarregadoContacto": "846924411", "endereco": "Natikire- Mualhaco", "observacoes": "", "estado": "ativo"}, {"nome": "Enzo Pedro Jeremias Viliquiuas", "codigoAntigo": "2000126003", "dataNascimento": "2021-05-21", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Jeremias Viliquiuas/Diocresia Julio", "encarregadoContacto": "847271119/84391068", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "FELICIANA JOAQUIM ADELINO ALBERTO", "codigoAntigo": "2000225023", "dataNascimento": "2022-07-22", "genero": "Feminino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "Alima Mario", "encarregadoContacto": "879958295", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Franklin D. J.Impissa", "codigoAntigo": "2000125010", "dataNascimento": "2021-02-04", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Jose Impissa Junior", "encarregadoContacto": "840238949", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Fryda da Zinaida Atumane", "codigoAntigo": "2001224002", "dataNascimento": "2022-06-07", "genero": "Feminino", "turmaOriginal": "4", "religiao": "Muculmano", "encarregadoNome": "Alberto A. Ajudante", "encarregadoContacto": "879492211", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Genesio Agusto Mario Junior", "codigoAntigo": "2000126002", "dataNascimento": "", "genero": "Masculino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "Iselda N. P. Mario", "encarregadoContacto": "840760183", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Guibson Dieterich", "codigoAntigo": "2000126004", "dataNascimento": "2024-06-16", "genero": "Masculino", "turmaOriginal": "2", "religiao": "", "encarregadoNome": "Celia Carreia/ Nelio Magal", "encarregadoContacto": "847721844", "endereco": "Nampula-Gorondossa", "observacoes": "", "estado": "ativo"}, {"nome": "Hamnyel Esmarcy Cintura", "codigoAntigo": "2000325032", "dataNascimento": "2021-04-13", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "MARCIANO CINTURA", "encarregadoContacto": "843305745", "endereco": "marerre", "observacoes": "", "estado": "ativo"}, {"nome": "Imerson Rolinho E. D. Junior", "codigoAntigo": "2000126007", "dataNascimento": "2023-03-04", "genero": "Masculino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Imerson Daniel", "encarregadoContacto": "84/875272482", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Itaniela Helena Salamandane", "codigoAntigo": "2000126008", "dataNascimento": "2023-02-04", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "", "encarregadoContacto": "", "endereco": "", "observacoes": "", "estado": "ativo"}, {"nome": "Ithan Calima Sidonio", "codigoAntigo": "2000126005", "dataNascimento": "2024-01-04", "genero": "Masculino", "turmaOriginal": "2", "religiao": "", "encarregadoNome": "sidonio Sequeira Artur", "encarregadoContacto": "864005757", "endereco": "nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Kayron da Ester Domingos", "codigoAntigo": "2000126012", "dataNascimento": "", "genero": "Masculino", "turmaOriginal": "2", "religiao": "Laico", "encarregadoNome": "Domingos Ferderico Marcos", "encarregadoContacto": "876175846", "endereco": "Marrere- Nampula-Unilurio", "observacoes": "", "estado": "ativo"}, {"nome": "Ladnilde F. Magalhaes", "codigoAntigo": "2000425035", "dataNascimento": "2022-03-09", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Ana Salome", "encarregadoContacto": "870346213", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Liana Leonardo Moises", "codigoAntigo": "2000126010", "dataNascimento": "2022-03-13", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Judinha Fernando Pedras Viliquiua", "encarregadoContacto": "872900980", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Lucio Vicente Abel", "codigoAntigo": "2000126011", "dataNascimento": "2022-07-22", "genero": "Masculino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "Cecilia Gazide", "encarregadoContacto": "868659304", "endereco": "", "observacoes": "", "estado": "ativo"}, {"nome": "Maria Da Paulina Elisio", "codigoAntigo": "2000126001", "dataNascimento": "2023-03-14", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Elisio Tito Feliciano", "encarregadoContacto": "842665069", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Marinella Gizelly de G. Mulumbua", "codigoAntigo": "3000226005", "dataNascimento": "2020-11-11", "genero": "Feminino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Gentil Agostinho Mulumba", "encarregadoContacto": "870602858", "endereco": "Marrere- escola", "observacoes": "Problemas de saúde: Asmatica", "estado": "ativo"}, {"nome": "MIGUEL ADRIANO MANJENTE", "codigoAntigo": "2000326017", "dataNascimento": "2024-04-07", "genero": "Masculino", "turmaOriginal": "2", "religiao": "", "encarregadoNome": "ADRIANO MANJANTE E FELICIANA A. A. ROSA", "encarregadoContacto": "", "endereco": "Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Munir Chame Braimo Chame", "codigoAntigo": "2000125005", "dataNascimento": "2021-09-09", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Chame Braimo Chame", "encarregadoContacto": "843727710", "endereco": "Marrere- em Direcao Matador", "observacoes": "", "estado": "ativo"}, {"nome": "Nayol Juma Albino Macuta", "codigoAntigo": "2000725038", "dataNascimento": "2023-01-27", "genero": "Masculino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Faita Abdul", "encarregadoContacto": "879966983", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Nicolas Domingo Jopa", "codigoAntigo": "3000126001", "dataNascimento": "2020-11-12", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Domingos Americo Rodrigues Jopa", "encarregadoContacto": "867494847", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Rahim Atif Inocencio Fernande", "codigoAntigo": "2000126009", "dataNascimento": "2023-02-07", "genero": "Masculino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Orlando Oscar Muarabo", "encarregadoContacto": "879834214", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Ruth Manuel Graca Ualauassa", "codigoAntigo": "2000226014", "dataNascimento": "2021-06-17", "genero": "Feminino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Manuel Graca", "encarregadoContacto": "870788432", "endereco": "Mutauanha", "observacoes": "", "estado": "ativo"}, {"nome": "Sheinila Faizal Frade D'Hassange", "codigoAntigo": "2000125006", "dataNascimento": "2022-02-04", "genero": "Feminino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "Gloria Sebastiao Paquieque", "encarregadoContacto": "879203053", "endereco": "Natikire- Mualhaco", "observacoes": "Problemas de saúde: Nervosa", "estado": "ativo"}, {"nome": "Tananirah da Henriqueta Ezequiel", "codigoAntigo": "2000225026", "dataNascimento": "2023-07-13", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Ezequiel Antonio", "encarregadoContacto": "844032929", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Vagner Pompilio da Cunha", "codigoAntigo": "2001225040", "dataNascimento": "2021-03-03", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "Maria Lavena", "encarregadoContacto": "862866666", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Wesley da Candida Orlando", "codigoAntigo": "2000325031", "dataNascimento": "2022-09-29", "genero": "Masculino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Candida Pedro Augusto", "encarregadoContacto": "865567365", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "YARIN DA RUTH SIVELA", "codigoAntigo": "2000625036", "dataNascimento": "2022-03-31", "genero": "Feminino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "ruth sivela", "encarregadoContacto": "852611836", "endereco": "", "observacoes": "", "estado": "ativo"}, {"nome": "Yolane Bernardo Joao xavier", "codigoAntigo": "2000126013", "dataNascimento": "2023-02-28", "genero": "Feminino", "turmaOriginal": "3", "religiao": "", "encarregadoNome": "Bernardo joao xavier e YoLanda da graca", "encarregadoContacto": "846751487", "endereco": "Nampul- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "YURAN DA CLOTILDE SILE", "codigoAntigo": "2000125011", "dataNascimento": "2021-04-08", "genero": "Masculino", "turmaOriginal": "5", "religiao": "", "encarregadoNome": "CLOTILDE ALFREDO", "encarregadoContacto": "848973784", "endereco": "MARRERE ATRAS DE SOLDA MANHA", "observacoes": "Problemas de saúde: Alergico a camarao e carapau", "estado": "ativo"}, {"nome": "Yuvi Isequiel Soares Alcolete", "codigoAntigo": "2000125017", "dataNascimento": "2021-10-16", "genero": "Masculino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "Celia Alcolate", "encarregadoContacto": "840499472", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "ZUBAIR BILAL IACUMBA SAIDE", "codigoAntigo": "2000125025", "dataNascimento": "2024-01-31", "genero": "Masculino", "turmaOriginal": "2", "religiao": "Muculmano", "encarregadoNome": "Saide Iacumba", "encarregadoContacto": "879707007", "endereco": "Marrere", "observacoes": "Problemas de saúde: poeiras", "estado": "ativo"}, {"nome": "IAN ROONEY LIBEIRO", "codigoAntigo": "2000326021", "dataNascimento": "2022-02-10", "genero": "Masculino", "turmaOriginal": "4", "religiao": "Muculmano", "encarregadoNome": "LIBEIRO LEONARDO NHENTUMBO", "encarregadoContacto": "848735382", "endereco": "marerre", "observacoes": "", "estado": "ativo"}, {"nome": "Videlson Victorino David", "codigoAntigo": "2000226022", "dataNascimento": "2022-06-13", "genero": "Masculino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "Victorino M. F. David e Filadelfia R. V. Tanleque", "encarregadoContacto": "848232817", "endereco": "marerre", "observacoes": "", "estado": "ativo"}, {"nome": "shieila Jose Manuel", "codigoAntigo": "", "dataNascimento": "", "genero": "", "turmaOriginal": "0", "religiao": "", "encarregadoNome": "", "encarregadoContacto": "", "endereco": "", "observacoes": "", "estado": "ativo"}, {"nome": "Kulthum Bint Ossifo Mahomed", "codigoAntigo": "", "dataNascimento": "", "genero": "Feminino", "turmaOriginal": "4", "religiao": "Muculmano", "encarregadoNome": "", "encarregadoContacto": "", "endereco": "Nampula- Marrere", "observacoes": "", "estado": "ativo"}, {"nome": "Yunara de Yolanda Maricola", "codigoAntigo": "2000426023", "dataNascimento": "", "genero": "Feminino", "turmaOriginal": "4", "religiao": "", "encarregadoNome": "", "encarregadoContacto": "865925505/863883911", "endereco": "", "observacoes": "", "estado": "ativo"}];
@@ -397,7 +417,7 @@ const DEFAULT_DESCONTOS = {
 const state = {
   user:null, role:null, funcionarioId:null, nomeUtilizador:"",
   school:null, legal:null, descontos:null,
-  alunos:[], turmas:[], matriculas:[], mensalidades:[], funcionarios:[], precos:[], processos:[], presencasAlunos:[], periodos:[], encargos:null,
+  alunos:[], turmas:[], matriculas:[], mensalidades:[], funcionarios:[], precos:[], processos:[], presencasAlunos:[], periodos:[], encargos:null, niveisCfg:null,
   contratosModelos:[], assiduidade:[], adiantamentos:[], folhas:[],
   planos:[], pautas:[], horarios:[], despesas:[], necessidades:[], usersList:[],
   view:"dashboard", viewParams:{}, sidebarOpen:false, listenersOn:false
@@ -647,7 +667,7 @@ function renderSetupWizard(step){
         await db.collection('config').doc('legal').set(DEFAULT_LEGAL);
         toast("Configuração concluída! Bem-vindo(a).","ok");
         location.reload();
-      }catch(err){ toast("Erro: "+err.message,"err"); btn.disabled=false; }
+      }catch(err){ toast(/INTERNAL ASSERTION/i.test(err.message||'') ? "Erro de sincronização com o servidor. Recarregue a página (Ctrl+Shift+R) e tente de novo." : "Erro: "+err.message,"err"); btn.disabled=false; }
     };
   }
 }
@@ -666,15 +686,21 @@ function attachListeners(){
   db.collection('config').doc('legal').get().then(d=>{ state.legal = d.exists? d.data() : DEFAULT_LEGAL; render(); });
   db.collection('config').doc('descontos').get().then(d=>{ state.descontos = d.exists? d.data() : DEFAULT_DESCONTOS; render(); });
   db.collection('config').doc('encargos').get().then(d=>{ state.encargos = d.exists? d.data() : null; render(); });
-  db.collection('users').onSnapshot(snap=>{
+  // IMPORTANTE: nenhuma excepção pode escapar de um callback do onSnapshot — no Firestore 10.x
+  // isso corrompe a fila interna e todas as escritas seguintes falham com "INTERNAL ASSERTION FAILED".
+  const seguro = fn => (...a)=>{ try{ fn(...a); }catch(e){ console.error('Erro ao actualizar o ecrã:',e); } };
+  unsubs.push(db.collection('config').doc('niveis').onSnapshot(seguro(d=>{
+    state.niveisCfg = d.exists? d.data() : null; render();
+  }), err=>console.error('config/niveis',err)));
+  unsubs.push(db.collection('users').onSnapshot(seguro(snap=>{
     state.usersList = snap.docs.map(d=>({id:d.id,...d.data()})); render();
-  });
+  }), err=>console.error('users',err)));
   COLLECTIONS.forEach(col=>{
     const key = COL_STATE_KEY[col] || col;
-    const unsub = db.collection(col).onSnapshot(snap=>{
+    const unsub = db.collection(col).onSnapshot(seguro(snap=>{
       state[key] = snap.docs.map(d=>({id:d.id,...d.data()}));
       render();
-    }, err=>console.error(col,err));
+    }), err=>console.error(col,err));
     unsubs.push(unsub);
   });
   renderShell();
@@ -881,7 +907,7 @@ function openFormModal(opts){
     }
     const btn=document.getElementById('generic-form-submit'); btn.disabled=true; btn.textContent="A guardar…";
     try{ await opts.onSubmit(data); closeModal(); }
-    catch(err){ toast("Erro: "+err.message,"err"); btn.disabled=false; btn.textContent=opts.submitLabel||'Guardar'; }
+    catch(err){ toast(/INTERNAL ASSERTION/i.test(err.message||'') ? "Erro de sincronização com o servidor. Recarregue a página (Ctrl+Shift+R) e tente de novo." : "Erro: "+err.message,"err"); btn.disabled=false; btn.textContent=opts.submitLabel||'Guardar'; }
   };
 }
 function confirmAction(msg, onYes){
@@ -1087,7 +1113,7 @@ function formPesquisa(view, opts){
     <input id="sq-q" placeholder="🔍 Nome do aluno…" value="${esc(opts.q||'')}" style="flex:2;min-width:180px;">
     <select id="sq-classe" style="flex:1;min-width:140px;">
       <option value="">Todas as classes</option>
-      ${NIVEIS_TURMA.map(n=>`<option value="${esc(n)}" ${opts.classe===n?'selected':''}>${esc(n)}</option>`).join('')}
+      ${getNiveis().map(n=>`<option value="${esc(n)}" ${opts.classe===n?'selected':''}>${esc(n)}</option>`).join('')}
     </select>
     <select id="sq-turma" style="flex:1;min-width:150px;">
       <option value="">Todas as turmas</option><option value="__sem__" ${opts.turmaId==='__sem__'?'selected':''}>Sem turma</option>
@@ -1255,7 +1281,7 @@ function estatMatriculas(ano){
     o.total++; if(m.tipo==='renovacao') o.renov++; else o.novas++;
     const g=(a.genero||'').toLowerCase(); if(g.startsWith('f')) o.f++; else if(g.startsWith('m')) o.m++;
   });
-  const ordem=[...NIVEIS_TURMA,'Sem classe'].filter(n=>porNivel[n]);
+  const ordem=[...getNiveis(),'Sem classe'].filter(n=>porNivel[n]);
   const novas = lista.filter(m=>m.tipo!=='renovacao').length;
   return {lista, total:lista.length, novas, renov:lista.length-novas, pagas:lista.filter(m=>m.estado==='paga').length, porNivel, ordem};
 }
@@ -1287,7 +1313,7 @@ function dadosRelatorioMatriculas(ano){
   est.ordem.forEach(n=>{ const o=est.porNivel[n]; sf+=o.f; sm+=o.m; resumo.push([n,o.total,o.novas,o.renov,o.f,o.m]); });
   resumo.push(['TOTAL',est.total,est.novas,est.renov,sf,sm]);
   const cab = ['N.º do aluno','Nome','Sexo','Data de nascimento','Idade','Classe','Turma','Tipo','Data da matrícula','Valor (MT)','Pagamento','Encarregado','Parentesco','Contacto','Morada'];
-  const ordemNivel = n=>{ const i=NIVEIS_TURMA.indexOf(n); return i<0?99:i; };
+  const ordemNivel = n=>{ const i=getNiveis().indexOf(n); return i<0?99:i; };
   const linhas = est.lista.map(m=>{
     const a = state.alunos.find(x=>x.id===m.alunoId)||{};
     const proc = state.processos.find(x=>x.id===m.alunoId);
@@ -1460,7 +1486,7 @@ function abrirFormMatricula(alunoId){
     {type:'section',label:'Matrícula — ano lectivo '+ano},
     {key:'anoLectivo',label:'Ano lectivo',type:'select',options:[ano],half:true},
     {key:'dataMatricula',label:'Data',type:'date',required:true,half:true},
-    {key:'nivel',label:'Classe / nível a frequentar',type:'select',required:true,options:[['','— Seleccionar —'],...NIVEIS_TURMA],help:nivelAnt?`Classe no ano anterior: ${nivelAnt}`:''},
+    {key:'nivel',label:'Classe / nível a frequentar',type:'select',required:true,options:[['','— Seleccionar —'],...getNiveis()],help:nivelAnt?`Classe no ano anterior: ${nivelAnt}`:''},
     {key:'turmaId',label:'Turma (opcional — o Pedagógico pode atribuir depois)',type:'select',options:[['','— Atribuir depois —'],...state.turmas.map(t=>[t.id,turmaLabel(t)])]},
     ...camposFicha(),
     {type:'section',label:'Pagamento da matrícula'},
@@ -1515,15 +1541,16 @@ function htmlFichaMatricula(a, numero, m){
   const enc = getEncargos();
   const renov = m.tipo==='renovacao';
   const nivel = m.nivel || nivelDoAluno(a);
-  const colB = nivel==='Berçário';
-  const colP = ['Infantil 1','Infantil 2','Infantil 3','Pré-Escolar'].includes(nivel);
+  const colB = grupoDoNivel(nivel)==='bercario';
+  const colP = grupoDoNivel(nivel)==='infantil';
   const idade = idadeEm(a.dataNascimento, m.dataMatricula);
   const v = x=>esc(x===undefined||x===null?'':x);
   const ck = b=> b?'☒':'☐';
   const g = (a.genero||'').toLowerCase();
   const F = (lbl,val,cls,vcls)=>`<div class="f ${cls||''}"><span class="l">${lbl}</span><span class="v ${vcls||''}">${v(val)}</span></div>`;
   const dt = d=> d? fmtDate(d) : '';
-  const pb = getPrecoMensalidade('Berçário'), pp = getPrecoMensalidade('Pré-Escolar');
+  const nvB = (listaNiveis().find(x=>x.grupo==='bercario')||{}).nome, nvP = ([...listaNiveis()].reverse().find(x=>x.grupo==='infantil')||{}).nome;
+  const pb = nvB?getPrecoMensalidade(nvB):null, pp = nvP?getPrecoMensalidade(nvP):null;
   const mensB = (pb!==null&&pb!==undefined)?pb:enc.mensalidadeB, mensP = (pp!==null&&pp!==undefined)?pp:enc.mensalidadeP;
   const sel = c=> c?' sel':'';
   const mes = n=>`<tr><td class="c">${n}</td><td class="c${sel(colB)}">${numPt(mensB)}</td><td class="c${sel(colP)}">${numPt(mensP)}</td></tr>`;
@@ -1644,7 +1671,7 @@ function editMatricula(id){
       {key:'alunoId',label:'Aluno',type:'select',required:true,options:[["",'— Seleccionar —'],...state.alunos.map(a=>[a.id,a.nome])]},
       {key:'anoLectivo',label:'Ano Lectivo',required:true,half:true},
       {key:'dataMatricula',label:'Data',type:'date',required:true,half:true},
-      {key:'nivel',label:'Classe / nível',type:'select',options:[['','— Seleccionar —'],...NIVEIS_TURMA]},
+      {key:'nivel',label:'Classe / nível',type:'select',options:[['','— Seleccionar —'],...getNiveis()]},
       {key:'valorMatricula',label:'Valor da Matrícula (MT)',type:'number',required:true,half:true},
       {key:'formaPagamento',label:'Forma de Pagamento',type:'select',half:true,options:FORMAS_PAGAMENTO},
       {key:'estado',label:'Estado',type:'select',options:[['pendente','Pendente'],['paga','Paga']]}
@@ -1919,7 +1946,7 @@ function pagamentoAntecipado(){
 function renderPrecosTab(){
   const canEdit = state.role==='diretor';
   const d = getDescontos();
-  const precosOrdenados = state.precos.slice().sort((a,b)=>NIVEIS_TURMA.indexOf(a.nivel)-NIVEIS_TURMA.indexOf(b.nivel));
+  const precosOrdenados = state.precos.slice().sort((a,b)=>getNiveis().indexOf(a.nivel)-getNiveis().indexOf(b.nivel));
   const rows = precosOrdenados.map(p=>`<tr><td><b>${esc(p.nivel)}</b></td><td>${fmtMZN(p.valor)}</td>
     <td class="row-actions">${canEdit?`<button class="btn btn-outline btn-sm" onclick="editPrecoMensalidade('${p.id}')">Editar</button>
     <button class="btn btn-danger btn-sm" onclick="deleteDoc('precosMensalidades','${p.id}','preço')">Remover</button>`:''}</td></tr>`).join('');
@@ -1963,7 +1990,7 @@ function editPrecoMensalidade(id){
   openFormModal({
     title: id?"Editar Preço":"Definir Preço de Mensalidade",
     fields:[
-      {key:'nivel',label:'Nível/Classe',type:'select',required:true,options:NIVEIS_TURMA.filter(n=>!niveisComPreco.has(n)||n===p.nivel)},
+      {key:'nivel',label:'Nível/Classe',type:'select',required:true,options:getNiveis().filter(n=>!niveisComPreco.has(n)||n===p.nivel)},
       {key:'valor',label:'Valor Mensal (MT)',type:'number',required:true}
     ],
     initial:p,
@@ -2420,7 +2447,7 @@ function educadoresActivos(){ return state.funcionarios.filter(f=>EDUC_FUNCOES.i
 function renderTurmasTab(){
   const canEdit = canEditModule('diretor','pedagogico');
   const educ = educadoresActivos();
-  const rows = state.turmas.slice().sort((a,b)=>NIVEIS_TURMA.indexOf(a.nivel)-NIVEIS_TURMA.indexOf(b.nivel)).map(t=>{
+  const rows = state.turmas.slice().sort((a,b)=>getNiveis().indexOf(a.nivel)-getNiveis().indexOf(b.nivel)).map(t=>{
     const nAlunos = state.alunos.filter(a=>a.turmaId===t.id).length;
     const prof = state.funcionarios.find(f=>f.id===t.professorId);
     const cel = canEdit
@@ -2433,7 +2460,7 @@ function renderTurmasTab(){
       <button class="btn btn-danger btn-sm" onclick="removerTurma('${t.id}')">Remover</button>`:''}</td></tr>`;
   }).join('');
   return `<div class="card"><div class="card-head"><h3>Turmas (${state.turmas.length})</h3>
-    ${canEdit?`<button class="btn btn-primary btn-sm" onclick="editTurma()">+ Nova Turma</button>`:''}</div>
+    ${canEdit?`<span><button class="btn btn-outline btn-sm" onclick="abrirGerirClasses()">⚙️ Gerir classes</button> <button class="btn btn-primary btn-sm" onclick="editTurma()">+ Nova Turma</button></span>`:''}</div>
     ${!educ.length?'<p class="faint" style="margin-bottom:10px;">Ainda não há educadores/professores activos em Funcionários para alocar.</p>':''}
     ${tableShell(["Turma","Sala","Nº Alunos","Educador(a) Alocado(a)","Acções"], rows, {emptyMsg:"Nenhuma turma criada — comece pelo Berçário até à 7ª Classe conforme a estrutura do Colégio."})}</div>`;
 }
@@ -2507,13 +2534,102 @@ async function alocarSeleccionados(turmaId){
 async function retirarAlunoTurma(alunoId){
   await db.collection('alunos').doc(alunoId).update({turmaId:''}); toast('Aluno retirado da turma.','ok');
 }
+/* ---- Gestão de classes/níveis (Pedagógico e Director) ---- */
+function usoNivel(n){
+  return {turmas:state.turmas.filter(x=>x.nivel===n).length, matriculas:state.matriculas.filter(x=>x.nivel===n).length,
+          precos:state.precos.filter(x=>x.nivel===n).length};
+}
+async function guardarNiveis(lista){
+  await db.collection('config').doc('niveis').set({lista, actualizadoEm:new Date().toISOString(), actualizadoPor:state.nomeUtilizador||''});
+}
+function abrirGerirClasses(){
+  if(!canEditModule('diretor','pedagogico')) return;
+  const l = listaNiveis();
+  const grp = g=>(GRUPOS_NIVEL.find(x=>x[0]===g)||[0,g])[1];
+  const rows = l.map((x,i)=>{
+    const u = usoNivel(x.nome);
+    return `<tr><td><b>${esc(x.nome)}</b></td><td>${esc(grp(x.grupo))}</td>
+      <td class="faint">${u.turmas} turma(s) · ${u.matriculas} matrícula(s)</td>
+      <td class="row-actions" style="white-space:nowrap;">
+        <button class="btn btn-outline btn-sm" ${i===0?'disabled':''} onclick="moverNivel(${i},-1)" title="Subir">↑</button>
+        <button class="btn btn-outline btn-sm" ${i===l.length-1?'disabled':''} onclick="moverNivel(${i},1)" title="Descer">↓</button>
+        <button class="btn btn-outline btn-sm" onclick="editNivel(${i})">Editar</button>
+        <button class="btn btn-danger btn-sm" onclick="removerNivel(${i})">Remover</button></td></tr>`;
+  }).join('');
+  closeModal();
+  openModal(`
+    <div class="modal-head"><h3>⚙️ Gerir classes / níveis</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div class="modal-body">
+      <p class="faint" style="margin-bottom:10px;">Crie novas classes (ex.: 8ª Classe) ou mude o nome de uma existente (ex.: Pré-Escolar → Infantil 5). Ao mudar o nome, as turmas, matrículas e preços de mensalidade dessa classe são actualizados automaticamente.</p>
+      ${tableShell(["Classe","Grupo","Em uso","Acções"], rows, {emptyMsg:'Nenhuma classe.'})}
+    </div>
+    <div class="modal-foot"><button class="btn btn-outline" onclick="closeModal()">Fechar</button>
+      <button class="btn btn-primary" onclick="editNivel(-1)">+ Nova classe</button></div>`, {wide:true});
+}
+function editNivel(i){
+  const l = listaNiveis();
+  const x = i>=0 ? l[i] : {nome:'', grupo:'primario'};
+  openFormModal({
+    title: i>=0 ? 'Editar classe' : 'Nova classe',
+    fields:[
+      {key:'nome',label:'Nome da classe (ex.: 8ª Classe, Infantil 5)',required:true},
+      {key:'grupo',label:'Grupo (define a coluna da tabela de encargos na ficha de matrícula)',type:'select',options:GRUPOS_NIVEL}
+    ],
+    initial:x,
+    onSubmit: async(data)=>{
+      const nome = String(data.nome||'').trim();
+      if(!nome) throw new Error('Indique o nome da classe.');
+      if(l.some((y,j)=>j!==i && y.nome.toLowerCase()===nome.toLowerCase())) throw new Error('Já existe uma classe com esse nome.');
+      const nova = l.map(y=>({...y}));
+      if(i>=0){
+        const antigo = nova[i].nome;
+        nova[i] = {nome, grupo:data.grupo||grupoPadrao(nome)};
+        await guardarNiveis(nova);
+        if(antigo!==nome) await renomearNivelNosDados(antigo, nome);
+        toast(antigo!==nome?`Classe "${antigo}" renomeada para "${nome}".`:'Classe guardada.','ok');
+      }else{
+        nova.push({nome, grupo:data.grupo||grupoPadrao(nome)});
+        await guardarNiveis(nova);
+        toast(`Classe "${nome}" criada.`,'ok');
+      }
+      setTimeout(abrirGerirClasses,50);
+    }
+  });
+}
+async function renomearNivelNosDados(antigo, novo){
+  const alvos = [['turmas',state.turmas],['matriculas',state.matriculas],['precosMensalidades',state.precos]];
+  let ops = [];
+  alvos.forEach(([col,arr])=>arr.filter(d=>d.nivel===antigo).forEach(d=>ops.push([col,d.id])));
+  for(let k=0;k<ops.length;k+=400){
+    const batch = db.batch();
+    ops.slice(k,k+400).forEach(([col,id])=>batch.update(db.collection(col).doc(id),{nivel:novo}));
+    await batch.commit();
+  }
+}
+async function moverNivel(i,dir){
+  const l = listaNiveis().map(y=>({...y})); const j=i+dir;
+  if(j<0||j>=l.length) return;
+  [l[i],l[j]] = [l[j],l[i]];
+  try{ await guardarNiveis(l); setTimeout(abrirGerirClasses,50); }catch(e){ toast('Erro: '+e.message,'err'); }
+}
+function removerNivel(i){
+  const l = listaNiveis(); const x = l[i]; if(!x) return;
+  const u = usoNivel(x.nome);
+  if(u.turmas||u.matriculas){
+    toast(`Não é possível remover "${x.nome}": tem ${u.turmas} turma(s) e ${u.matriculas} matrícula(s). Mude o nome da classe ou remova primeiro as turmas.`,'err'); return;
+  }
+  confirmAction(`Remover a classe "${x.nome}"?`, async()=>{
+    await guardarNiveis(l.filter((_,j)=>j!==i));
+    toast('Classe removida.','ok'); setTimeout(abrirGerirClasses,50);
+  });
+}
 function editTurma(id){
   const t = id? state.turmas.find(x=>x.id===id) : {};
   const professores = state.funcionarios.filter(f=>f.funcao==='Professor(a)'||f.funcao==='Educador(a) de Infância');
   openFormModal({
     title:id?"Editar Turma":"Nova Turma",
     fields:[
-      {key:'nivel',label:'Nível/Classe',type:'select',required:true,options:NIVEIS_TURMA,half:true},
+      {key:'nivel',label:'Nível/Classe',type:'select',required:true,options:getNiveis(),half:true},
       {key:'nome',label:'Nome/Secção (ex: "A", "Turma 1")',required:true,half:true},
       {key:'sala',label:'Sala',half:true},
       {key:'anoLectivo',label:'Ano Lectivo',half:true},
