@@ -401,7 +401,8 @@ const DEFAULT_IRPS_TABLE = [
 ];
 const DEFAULT_LEGAL = {
   inssEmpregado:0.03, inssEntidade:0.04, deducaoPessoalMensal:150,
-  irpsTable: DEFAULT_IRPS_TABLE, salarioMinimo:0, subsidioFuneralValor:500
+  irpsTable: DEFAULT_IRPS_TABLE, salarioMinimo:0, subsidioFuneralValor:500,
+  horasPorMes:208, heExtraPct1:50, heExtraPct2:100
 };
 // Política de mensalidades: janela de pagamento dia 20 (mês corrente) a dia 5 (mês seguinte),
 // multa de atraso, desconto para encarregados com vários educandos, e desconto por adiantamento.
@@ -417,9 +418,9 @@ const DEFAULT_DESCONTOS = {
 const state = {
   user:null, role:null, funcionarioId:null, nomeUtilizador:"",
   school:null, legal:null, descontos:null,
-  alunos:[], turmas:[], matriculas:[], mensalidades:[], funcionarios:[], precos:[], processos:[], presencasAlunos:[], periodos:[], encargos:null, niveisCfg:null,
+  alunos:[], turmas:[], matriculas:[], mensalidades:[], funcionarios:[], precos:[], processos:[], presencasAlunos:[], periodos:[], encargos:null, niveisCfg:null, finCfg:null, movimentos:[], fundos:[], fundoMov:[], reconciliacoes:[],
   contratosModelos:[], assiduidade:[], adiantamentos:[], folhas:[],
-  planos:[], pautas:[], horarios:[], despesas:[], necessidades:[], usersList:[],
+  planos:[], pautas:[], horarios:[], despesas:[], necessidades:[], requisicoes:[], ativos:[], catalogo:[], vendas:[], variaveisFolha:[], usersList:[],
   view:"dashboard", viewParams:{}, sidebarOpen:false, listenersOn:false
 };
 let unsubs = [];
@@ -678,6 +679,16 @@ function renderSetupWizard(step){
 const COLLECTIONS = ["alunos","turmas","matriculas","mensalidades","funcionarios",
   "contratosModelos","assiduidade","adiantamentos","folhas","planosAvaliacao",
   "pautas","horarios","despesas","necessidades","precosMensalidades","presencasAlunos","processos","periodosMatricula"];
+const COLLECTIONS_FIN = ["movimentos","fundos","fundoMov","reconciliacoes","requisicoes","ativos"];
+const COLLECTIONS_SERV = ["catalogo","vendas"];      // diretor, financeiro, secretaria
+const COLLECTIONS_RH = ["variaveisFolha"];            // diretor, rh, financeiro
+function colecoesDoPerfil(role){
+  let c = COLLECTIONS.slice();
+  if(role==='diretor'||role==='financeiro') c = c.concat(COLLECTIONS_FIN);
+  if(role==='diretor'||role==='financeiro'||role==='secretaria') c = c.concat(COLLECTIONS_SERV);
+  if(role==='diretor'||role==='financeiro'||role==='rh') c = c.concat(COLLECTIONS_RH);
+  return c;
+}
 const COL_STATE_KEY = {planosAvaliacao:"planos", precosMensalidades:"precos", periodosMatricula:"periodos"};
 
 function attachListeners(){
@@ -695,7 +706,13 @@ function attachListeners(){
   unsubs.push(db.collection('users').onSnapshot(seguro(snap=>{
     state.usersList = snap.docs.map(d=>({id:d.id,...d.data()})); render();
   }), err=>console.error('users',err)));
-  COLLECTIONS.forEach(col=>{
+  if(state.role==='diretor' || state.role==='financeiro'){
+    unsubs.push(db.collection('config').doc('financeiro').onSnapshot(seguro(d=>{
+      state.finCfg = d.exists? d.data() : null; render();
+    }), err=>console.error('config/financeiro',err)));
+  }
+  const colecoes = colecoesDoPerfil(state.role);
+  colecoes.forEach(col=>{
     const key = COL_STATE_KEY[col] || col;
     const unsub = db.collection(col).onSnapshot(seguro(snap=>{
       state[key] = snap.docs.map(d=>({id:d.id,...d.data()}));
@@ -718,21 +735,22 @@ const NAV_BY_ROLE = {
     {sec:"Geral",items:[["dashboard","📊","Dashboard"]]},
     {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"],["pedagogico","📚","Pedagógico"]]},
     {sec:"Recursos Humanos",items:[["funcionarios","👥","Funcionários"],["contratos","📄","Contratos"],["assiduidade","🕒","Assiduidade"],["adiantamentos","💰","Adiantamentos"],["folha","🧾","Folha de Salário"]]},
-    {sec:"Financeiro",items:[["financeiro","🏦","Financeiro"]]},
+    {sec:"Financeiro",items:[["financeiro","🏦","Financeiro"],["servicos","🛍️","Serviços & Produtos"]]},
+    {sec:"Relatórios",items:[["relatorios","📑","Listas / Relatórios"]]},
     {sec:"Sistema",items:[["config","⚙️","Configurações"]]}
   ],
   financeiro:[
     {sec:"Geral",items:[["mensalidades","💳","Mensalidades"]]},
-    {sec:"Financeiro",items:[["financeiro","🏦","Despesas & Necessidades"],["folha","🧾","Folha de Salário"]]},
+    {sec:"Financeiro",items:[["financeiro","🏦","Financeiro"],["servicos","🛍️","Serviços & Produtos"],["folha","🧾","Folha de Salário"],["relatorios","📑","Listas / Relatórios"]]},
   ],
   rh:[
-    {sec:"Recursos Humanos",items:[["funcionarios","👥","Funcionários"],["contratos","📄","Contratos"],["assiduidade","🕒","Assiduidade"],["adiantamentos","💰","Adiantamentos"],["folha","🧾","Folha de Salário"]]}
+    {sec:"Recursos Humanos",items:[["funcionarios","👥","Funcionários"],["contratos","📄","Contratos"],["assiduidade","🕒","Assiduidade"],["adiantamentos","💰","Adiantamentos"],["folha","🧾","Folha de Salário"],["relatorios","📑","Listas / Relatórios"]]}
   ],
   secretaria:[
-    {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"]]}
+    {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"],["servicos","🛍️","Serviços & Produtos"],["relatorios","📑","Listas / Relatórios"]]}
   ],
   pedagogico:[
-    {sec:"Pedagógico",items:[["pedagogico","📚","Turmas & Alocação"],["alunos","🧒","Alunos"],["assiduidade","🕒","Assiduidade Educadores"]]}
+    {sec:"Pedagógico",items:[["pedagogico","📚","Turmas & Alocação"],["alunos","🧒","Alunos"],["assiduidade","🕒","Assiduidade Educadores"],["relatorios","📑","Listas / Relatórios"]]}
   ],
   professor:[
     {sec:"Minha Área",items:[["professor","🍎","Minhas Turmas"]]}
@@ -770,7 +788,7 @@ function renderShell(){
           <button id="menu-toggle" onclick="toggleSidebar()">☰</button>
           <h2 id="topbar-title"></h2>
         </div>
-        <div class="faint" id="topbar-sub"></div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div id="doc-actions" style="display:flex;gap:6px;"></div><div class="faint" id="topbar-sub"></div></div>
       </div>
       <div id="main-content"></div>
     </div>
@@ -799,7 +817,7 @@ function navigate(view,params){
 
 const TITLES = {dashboard:"Dashboard",alunos:"Alunos",matriculas:"Matrículas",mensalidades:"Mensalidades",
   funcionarios:"Funcionários",contratos:"Contratos",assiduidade:"Assiduidade",adiantamentos:"Adiantamentos",
-  folha:"Folha de Salário",pedagogico:"Módulo Pedagógico",professor:"Minhas Turmas",financeiro:"Financeiro",config:"Configurações"};
+  folha:"Folha de Salário",pedagogico:"Módulo Pedagógico",professor:"Minhas Turmas",financeiro:"Financeiro",servicos:"Serviços & Produtos",relatorios:"Listas / Relatórios",config:"Configurações"};
 
 function allowedViewsForRole(role){
   const secs = NAV_BY_ROLE[role]||[];
@@ -828,11 +846,14 @@ function render(){
     dashboard:renderDashboard, alunos:renderAlunos, matriculas:renderMatriculas, mensalidades:renderMensalidades,
     funcionarios:renderFuncionarios, contratos:renderContratos, assiduidade:renderAssiduidade,
     adiantamentos:renderAdiantamentos, folha:renderFolha, pedagogico:renderPedagogico,
-    professor:renderProfessorArea, financeiro:renderFinanceiro, config:renderConfig
+    professor:renderProfessorArea, financeiro:renderFinanceiro, servicos:renderServicos, relatorios:renderRelatorios, config:renderConfig
   };
   const fn = renderers[state.view];
+  docInfoAtual = null;
   mc.innerHTML = fn ? fn() : `<div class="empty-state">Página não encontrada.</div>`;
   if(fn && fn._after) fn._after();
+  try{ pautaRecalc(); }catch(e){}
+  atualizarBarraDoc();
 }
 function todayLong(){
   return new Date().toLocaleDateString('pt-MZ',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
@@ -945,11 +966,16 @@ function renderDashboard(){
   const valorRecebido = mensalidadesMes.reduce((s,m)=>s+Number(m.valorPago||0),0);
   const despesasMes = state.despesas.filter(d=>{ const dt=new Date(d.data); return dt.getMonth()===mesAtual && dt.getFullYear()===anoAtual && d.estado==='pago'; });
   const totalDespesas = despesasMes.reduce((s,d)=>s+Number(d.valor||0),0);
-  const necessidadesPendentes = state.necessidades.filter(n=>n.estado!=='pago'&&n.estado!=='resolvido').length;
+  const necessidadesPendentes = (state.requisicoes||[]).filter(n=>n.estado!=='paga'&&n.estado!=='rejeitada').length;
   const pautasPorConfirmar = state.pautas.filter(p=>p.estado==='submetida').length;
   const planosPorAprovar = state.planos.filter(p=>p.estado==='submetido').length;
   const turmasSemProf = state.turmas.filter(t=>!t.professorId).length;
 
+  const anoMat = (periodoAberto()||{}).ano || anoRefMatriculas();
+  const estM = anoMat? estatMatriculas(anoMat) : {lista:[],total:0,novas:0,renov:0};
+  const valorMat = estM.lista.reduce((s,m)=>s+Number(m.valorMatricula||0),0);
+  const recebMat = estM.lista.filter(m=>m.estado==='paga').reduce((s,m)=>s+Number(m.valorMatricula||0),0);
+  const sFin = saldosAte(todayISO()), fundoFin = saldoTotalFundos(todayISO());
   const porNivel = {};
   state.alunos.forEach(a=>{ const t=state.turmas.find(x=>x.id===a.turmaId); const niv=t?t.nivel:'Sem turma'; porNivel[niv]=(porNivel[niv]||0)+1; });
 
@@ -958,7 +984,19 @@ function renderDashboard(){
     <div class="kpi"><div class="lbl">Alunos Activos</div><div class="val">${totalAlunos}</div><div class="sub">${state.turmas.length} turmas</div></div>
     <div class="kpi"><div class="lbl">Recebido este mês</div><div class="val" style="color:var(--ok)">${fmtMZN(valorRecebido)}</div><div class="sub">mensalidades</div></div>
     <div class="kpi"><div class="lbl">Pendente este mês</div><div class="val" style="color:var(--danger)">${fmtMZN(valorPendente)}</div><div class="sub">${pendentes.length} mensalidades em atraso/pendentes</div></div>
-    <div class="kpi"><div class="lbl">Despesas pagas (mês)</div><div class="val">${fmtMZN(totalDespesas)}</div><div class="sub">${necessidadesPendentes} necessidades por atender</div></div>
+    <div class="kpi"><div class="lbl">Despesas pagas (mês)</div><div class="val">${fmtMZN(totalDespesas)}</div><div class="sub">${necessidadesPendentes} requisições em curso</div></div>
+  </div>
+  <div class="grid-cols cols-4" style="margin-bottom:18px;">
+    <div class="kpi"><div class="lbl">Matrículas ${esc(anoMat||'')}</div><div class="val">${estM.total}</div><div class="sub">${estM.novas} novas · ${estM.renov} renovações</div></div>
+    <div class="kpi"><div class="lbl">Valor das matrículas</div><div class="val">${fmtMZN(valorMat)}</div><div class="sub">total facturado</div></div>
+    <div class="kpi"><div class="lbl">Matrículas recebidas</div><div class="val" style="color:var(--ok)">${fmtMZN(recebMat)}</div><div class="sub">${estM.lista.filter(m=>m.estado==='paga').length} pagas</div></div>
+    <div class="kpi"><div class="lbl">Matrículas por receber</div><div class="val" style="color:var(--danger)">${fmtMZN(valorMat-recebMat)}</div><div class="sub">${estM.lista.filter(m=>m.estado!=='paga').length} pendentes</div></div>
+  </div>
+  <div class="grid-cols cols-4" style="margin-bottom:18px;">
+    <div class="kpi"><div class="lbl">💵 Caixa</div><div class="val">${fmtMZN(sFin.caixa)}</div></div>
+    <div class="kpi"><div class="lbl">🏦 Banco</div><div class="val">${fmtMZN(sFin.banco)}</div></div>
+    <div class="kpi"><div class="lbl">👛 Fundo de maneio</div><div class="val">${fmtMZN(fundoFin)}</div></div>
+    <div class="kpi"><div class="lbl">Liquidez total</div><div class="val">${fmtMZN(sFin.caixa+sFin.banco+fundoFin)}</div></div>
   </div>
   <div class="grid-cols cols-2">
     <div class="card">
@@ -974,7 +1012,7 @@ function renderDashboard(){
         <div style="display:flex;justify-content:space-between;"><span>📚 Planos de avaliação por aprovar</span><b class="${planosPorAprovar?'badge badge-warn':''}" style="padding:${planosPorAprovar?'3px 9px':'0'}">${planosPorAprovar}</b></div>
         <div style="display:flex;justify-content:space-between;"><span>🗂️ Pautas por confirmar</span><b class="${pautasPorConfirmar?'badge badge-warn':''}" style="padding:${pautasPorConfirmar?'3px 9px':'0'}">${pautasPorConfirmar}</b></div>
         <div style="display:flex;justify-content:space-between;"><span>🏫 Turmas sem docente alocado</span><b class="${turmasSemProf?'badge badge-danger':''}" style="padding:${turmasSemProf?'3px 9px':'0'}">${turmasSemProf}</b></div>
-        <div style="display:flex;justify-content:space-between;"><span>📌 Necessidades por atender</span><b class="${necessidadesPendentes?'badge badge-warn':''}" style="padding:${necessidadesPendentes?'3px 9px':'0'}">${necessidadesPendentes}</b></div>
+        <div style="display:flex;justify-content:space-between;"><span>📌 Requisições em curso</span><b class="${necessidadesPendentes?'badge badge-warn':''}" style="padding:${necessidadesPendentes?'3px 9px':'0'}">${necessidadesPendentes}</b></div>
       </div>
     </div>
   </div>`;
@@ -1084,6 +1122,9 @@ function camposFicha(){
     {key:'alimentosProibidos',label:'Alimentos que não deve consumir'},
     {key:'emergenciaNome',label:'Contacto de emergência — nome',half:true},
     {key:'emergenciaTelefone',label:'Telefone (emergência)',half:true},
+    {key:'tamSapato',label:'N.º de sapato',half:true},
+    {key:'tamCamisa',label:'Tamanho da camisa',half:true},
+    {key:'tamCalca',label:'Tamanho da calça',half:true},
     {type:'section',label:'5. Outro horário de entrada e saída (além das 7h às 15h30)'},
     {key:'horarioEspecial',label:'Horário especial (se aplicável)'},
     {type:'section',label:'6. Documentos entregues'},
@@ -2088,11 +2129,16 @@ function editFuncionario(id){
       {key:'dataAdmissao',label:'Data de Admissão',type:'date',required:true,half:true},
       {key:'contacto',label:'Contacto (telefone)',half:true},
       {key:'email',label:'Email',half:true},
+      {key:'dataNascimento',label:'Data de nascimento',type:'date',half:true},
       {key:'numeroBI',label:'Nº do BI / Doc. Identificação',half:true},
       {key:'nuit',label:'NUIT',half:true},
       {key:'numeroINSS',label:'Nº de Inscrição INSS',half:true},
       {key:'salarioBase',label:'Salário Base (MT)',type:'number',required:true,half:true},
       {key:'tipoContrato',label:'Tipo de Contrato',type:'select',half:true,options:['Efectivo','Termo Certo','Termo Incerto','Período de Experiência']},
+      {key:'subsidioAlimentacao',label:'Subsídio de alimentação (MT/mês)',type:'number',step:'0.01',half:true},
+      {key:'subsidioTransporte',label:'Subsídio de transporte (MT/mês)',type:'number',step:'0.01',half:true},
+      {key:'subsidioOutros',label:'Outros subsídios fixos (MT/mês)',type:'number',step:'0.01',half:true},
+      {key:'tamSapato',label:'N.º de sapato',half:true},{key:'tamCamisa',label:'Tamanho da camisa',half:true},{key:'tamCalca',label:'Tamanho da calça',half:true},
       {key:'endereco',label:'Endereço'},
       {key:'estado',label:'Estado',type:'select',options:[['ativo','Activo'],['inativo','Inactivo']]}
     ],
@@ -2312,67 +2358,6 @@ function calcIRPS(baseTributavel){
   }
   return 0;
 }
-function calcFolhaFuncionario(f, mes, ano){
-  const legal = state.legal || DEFAULT_LEGAL;
-  const salarioBase = Number(f.salarioBase||0);
-  const faltas = state.assiduidade.filter(a=>a.funcionarioId===f.id && a.estado==='falta' && a.data.slice(0,7)===`${ano}-${String(mes+1).padStart(2,'0')}`).length;
-  const valorDia = salarioBase/26;
-  const descontoFaltas = faltas*valorDia;
-  const adiantamentosMes = state.adiantamentos.filter(a=>a.funcionarioId===f.id && Number(a.mesDesconto)===mes && Number(a.anoDesconto)===ano && a.estado!=='descontado');
-  const totalAdiantamentos = adiantamentosMes.reduce((s,a)=>s+Number(a.valor||0),0);
-  const salarioIliquido = salarioBase; // subsídios podem ser adicionados manualmente na edição
-  const inss = salarioIliquido*(legal.inssEmpregado||0.03);
-  const irps = calcIRPS(salarioIliquido);
-  const totalDescontos = inss+irps+descontoFaltas+totalAdiantamentos;
-  const liquido = salarioIliquido - totalDescontos;
-  return {salarioBase,faltas,descontoFaltas,adiantamentosMes,totalAdiantamentos,inss,irps,liquido,inssPatronal:salarioIliquido*(legal.inssEntidade||0.04)};
-}
-function renderFolha(){
-  const canProcess = canEditModule('diretor','rh');
-  const now = new Date();
-  const mes = state.viewParams.mes!==undefined? Number(state.viewParams.mes) : now.getMonth();
-  const ano = state.viewParams.ano!==undefined? Number(state.viewParams.ano) : now.getFullYear();
-  const jaProcessada = state.folhas.filter(x=>Number(x.mes)===mes && Number(x.ano)===ano);
-  const ativos = state.funcionarios.filter(f=>f.estado!=='inativo');
-  let totalLiquido=0, totalDescontos=0, totalINSSPatronal=0;
-  const rows = ativos.map(f=>{
-    const salva = jaProcessada.find(x=>x.funcionarioId===f.id);
-    const calc = salva || calcFolhaFuncionario(f,mes,ano);
-    totalLiquido += Number(calc.liquido||0);
-    totalDescontos += Number(calc.inss||0)+Number(calc.irps||0)+Number(calc.descontoFaltas||0)+Number(calc.totalAdiantamentos||0);
-    totalINSSPatronal += Number(calc.inssPatronal||0);
-    return `<tr>
-      <td><b>${esc(f.nome)}</b><div class="faint">${esc(f.funcao)}</div></td>
-      <td>${fmtMZN(calc.salarioBase)}</td>
-      <td>${fmtMZN(calc.inss)}</td>
-      <td>${fmtMZN(calc.irps)}</td>
-      <td>${fmtMZN(calc.descontoFaltas)}${calc.faltas?` <span class="faint">(${calc.faltas}d)</span>`:''}</td>
-      <td>${fmtMZN(calc.totalAdiantamentos)}</td>
-      <td><b>${fmtMZN(calc.liquido)}</b></td>
-      <td class="row-actions">
-        <button class="btn btn-outline btn-sm" onclick="printReciboVencimento('${f.id}',${mes},${ano})">🖨️ Recibo</button>
-      </td></tr>`;
-  }).join('');
-  return `
-  <div class="grid-cols cols-3" style="margin-bottom:16px;">
-    <div class="kpi"><div class="lbl">Total Líquido a Pagar</div><div class="val">${fmtMZN(totalLiquido)}</div></div>
-    <div class="kpi"><div class="lbl">Total Descontos</div><div class="val">${fmtMZN(totalDescontos)}</div></div>
-    <div class="kpi"><div class="lbl">INSS Patronal (4%)</div><div class="val">${fmtMZN(totalINSSPatronal)}</div></div>
-  </div>
-  <div class="card">
-    <div class="card-head">
-      <h3>Folha de Salário — ${MESES[mes]} de ${ano} ${jaProcessada.length?'<span class="badge badge-ok" style="margin-left:8px;">Processada</span>':'<span class="badge badge-warn" style="margin-left:8px;">Simulação (não gravada)</span>'}</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select onchange="navigate('folha',{mes:this.value,ano:${ano}})" style="width:auto;">${MESES.map((m,i)=>`<option value="${i}" ${i===mes?'selected':''}>${m}</option>`).join('')}</select>
-        <select onchange="navigate('folha',{mes:${mes},ano:this.value})" style="width:auto;">${[ano-1,ano,ano+1].map(y=>`<option value="${y}" ${y===ano?'selected':''}>${y}</option>`).join('')}</select>
-        ${canProcess && !jaProcessada.length ? `<button class="btn btn-primary btn-sm" onclick="processarFolha(${mes},${ano})">Processar e Gravar Folha</button>`:''}
-        ${canProcess && jaProcessada.length ? `<button class="btn btn-outline btn-sm" onclick="printFolhaConsolidada(${mes},${ano})">🖨️ Folha Consolidada</button>`:''}
-      </div>
-    </div>
-    <p class="faint" style="margin-bottom:10px;">INSS: ${((state.legal?.inssEmpregado||0.03)*100).toFixed(0)}% trabalhador / ${((state.legal?.inssEntidade||0.04)*100).toFixed(0)}% entidade patronal · IRPS calculado por escalões progressivos. Ajustável em Configurações.</p>
-    ${tableShell(["Funcionário","Salário Base","INSS (3%)","IRPS","Faltas","Adiantamentos","Líquido a Pagar","Acções"], rows, {emptyMsg:"Nenhum funcionário activo."})}
-  </div>`;
-}
 async function processarFolha(mes,ano){
   confirmAction(`Processar e gravar a folha de salário de ${MESES[mes]}/${ano}? Os adiantamentos deste mês serão marcados como descontados.`, async ()=>{
     const ativos = state.funcionarios.filter(f=>f.estado!=='inativo');
@@ -2387,49 +2372,6 @@ async function processarFolha(mes,ano){
     await batch.commit();
     toast("Folha processada e gravada.","ok");
   });
-}
-function printReciboVencimento(funcionarioId,mes,ano){
-  const f = state.funcionarios.find(x=>x.id===funcionarioId);
-  const salva = state.folhas.find(x=>x.funcionarioId===funcionarioId && Number(x.mes)===mes && Number(x.ano)===ano);
-  const calc = salva || calcFolhaFuncionario(f,mes,ano);
-  const pct = ((state.legal?.inssEmpregado||0.03)*100).toFixed(0);
-  const html = `<div class="pg one" id="print-area"><div class="box" style="height:130mm;display:flex;flex-direction:column;">
-    ${docHeader('RECIBO DE VENCIMENTO', MESES[mes]+' / '+ano)}
-    <div class="pgx" style="flex:1;">
-      <div class="kv">
-        <div><span>Funcionário(a)</span><b>${esc(f.nome)}</b></div>
-        <div><span>Função</span><b>${esc(f.funcao)}</b></div>
-        <div><span>Nº INSS</span><b>${esc(f.numeroINSS||'—')}</b></div>
-        <div><span>NUIT</span><b>${esc(f.nuit||'—')}</b></div>
-      </div>
-      <table class="lines"><thead><tr><th>Descrição</th><th class="r">Vencimentos</th><th class="r">Descontos</th></tr></thead><tbody>
-        <tr><td>Salário base</td><td class="r">${fmtMZN(calc.salarioBase)}</td><td class="r"></td></tr>
-        <tr><td>INSS (${pct}%)</td><td class="r"></td><td class="r">${fmtMZN(calc.inss)}</td></tr>
-        <tr><td>IRPS</td><td class="r"></td><td class="r">${fmtMZN(calc.irps)}</td></tr>
-        <tr><td>Faltas (${calc.faltas||0} dia(s))</td><td class="r"></td><td class="r">${fmtMZN(calc.descontoFaltas)}</td></tr>
-        <tr><td>Adiantamentos</td><td class="r"></td><td class="r">${fmtMZN(calc.totalAdiantamentos)}</td></tr>
-        <tr class="tot"><td colspan="2">LÍQUIDO A RECEBER</td><td class="r">${fmtMZN(calc.liquido)}</td></tr>
-      </tbody></table>
-      <div class="ext">Valor por extenso: ${esc(extenso(calc.liquido))}.</div>
-    </div>
-    <div class="sigs"><div>O Colégio</div><div>${esc(f.nome)}</div></div>
-    <div class="foot">Documento processado por computador · ${esc(state.school?.nome||'Colégio Mentes Brilhantes')}</div>
-  </div></div>`;
-  printHtml(html);
-}
-function printFolhaConsolidada(mes,ano){
-  const registos = state.folhas.filter(x=>Number(x.mes)===mes && Number(x.ano)===ano);
-  const total = registos.reduce((s,r)=>s+Number(r.liquido||0),0);
-  const rows = registos.map(r=>{
-    const f=state.funcionarios.find(x=>x.id===r.funcionarioId);
-    return `<tr><td>${esc(f?f.nome:'')}</td><td>${fmtMZN(r.salarioBase)}</td><td>${fmtMZN(r.inss)}</td><td>${fmtMZN(r.irps)}</td><td>${fmtMZN(r.liquido)}</td></tr>`;
-  }).join('');
-  const html = `<div class="print-doc" id="print-area" style="max-width:900px;">
-    <div class="doc-head"><h1>${esc(state.school?.nome||'')}</h1><h2 style="margin-top:14px;font-size:15px;">FOLHA DE SALÁRIO CONSOLIDADA — ${MESES[mes]} / ${ano}</h2></div>
-    <table class="slip-table"><tr><th>Funcionário</th><th>Salário Base</th><th>INSS</th><th>IRPS</th><th>Líquido</th></tr>${rows}
-    <tr><th colspan="4">TOTAL</th><th>${fmtMZN(total)}</th></tr></table>
-  </div>`;
-  printHtml(html);
 }
 
 /* =================================================================
@@ -2643,35 +2585,6 @@ function editTurma(id){
     }
   });
 }
-function renderHorariosTab(){
-  const canEdit = canEditModule('diretor','pedagogico');
-  const turmaId = state.viewParams.turmaId || (state.turmas[0]?.id||'');
-  const dias = ['Segunda','Terça','Quarta','Quinta','Sexta'];
-  const periodos = ['1ª Hora','2ª Hora','3ª Hora','Intervalo','4ª Hora','5ª Hora'];
-  if(!state.turmas.length) return `<div class="empty-state">Crie primeiro uma turma no separador "Turmas & Alocação".</div>`;
-  const horario = state.horarios.find(h=>h.turmaId===turmaId) || {celulas:{}};
-  const rows = periodos.map(p=>`<tr><td><b>${p}</b></td>${dias.map(d=>{
-    const key=d+'|'+p; const val = horario.celulas?.[key]||'';
-    return `<td>${canEdit?`<input data-key="${key}" value="${esc(val)}" style="min-width:120px;" placeholder="Disciplina / Prof.">`:esc(val)||'—'}</td>`;
-  }).join('')}</tr>`).join('');
-  return `<div class="card">
-    <div class="card-head"><h3>Horário</h3>
-      <select onchange="navigate('pedagogico',{tab:'horarios',turmaId:this.value})" style="width:auto;">
-        ${state.turmas.map(t=>`<option value="${t.id}" ${turmaId===t.id?'selected':''}>${esc(turmaLabel(t))}</option>`).join('')}
-      </select>
-    </div>
-    <div class="table-wrap"><table><thead><tr><th></th>${dias.map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody id="horario-body">${rows}</tbody></table></div>
-    ${canEdit?`<button class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="guardarHorario('${turmaId}','${horario.id||''}')">Guardar Horário</button>`:''}
-  </div>`;
-}
-async function guardarHorario(turmaId,horarioId){
-  const inputs = document.querySelectorAll('#horario-body input');
-  const celulas = {};
-  inputs.forEach(i=>{ if(i.value.trim()) celulas[i.dataset.key]=i.value.trim(); });
-  if(horarioId) await db.collection('horarios').doc(horarioId).update({celulas});
-  else await db.collection('horarios').add({turmaId, celulas});
-  toast("Horário guardado.","ok");
-}
 function renderPlanosTab(){
   const canApprove = canEditModule('diretor','pedagogico');
   const lista = state.planos.slice().sort((a,b)=>(b.submetidoEm||'').localeCompare(a.submetidoEm||''));
@@ -2702,50 +2615,6 @@ function decidirPlano(id,estado){
     submitLabel: estado==='aprovado'?"Aprovar":"Rejeitar",
     onSubmit: async(data)=>{ await db.collection('planosAvaliacao').doc(id).update({estado,comentario:data.comentario||''}); toast("Decisão registada.","ok"); }
   });
-}
-function renderPautasTab(){
-  const canConfirm = canEditModule('diretor','pedagogico');
-  const lista = state.pautas.slice().sort((a,b)=>(b.submetidoEm||'').localeCompare(a.submetidoEm||''));
-  const badgeMap = {rascunho:['badge-gray','Rascunho'],submetida:['badge-warn','Submetida'],confirmada:['badge-ok','Confirmada']};
-  const rows = lista.map(p=>{
-    const t = state.turmas.find(x=>x.id===p.turmaId);
-    const b = badgeMap[p.estado]||badgeMap.rascunho;
-    return `<tr><td><b>${esc(turmaLabel(t))}</b></td><td>${esc(p.trimestre||'—')}</td>
-      <td><span class="badge ${b[0]}">${b[1]}</span></td>
-      <td class="row-actions"><button class="btn btn-outline btn-sm" onclick="verPauta('${p.id}')">Ver</button>
-      ${canConfirm && p.estado==='submetida'? `<button class="btn btn-ok btn-sm" onclick="confirmarPauta('${p.id}')">Confirmar</button>`:''}
-      ${p.estado==='confirmada'?`<button class="btn btn-outline btn-sm" onclick="printPauta('${p.id}')">🖨️ Imprimir</button>`:''}
-      </td></tr>`;
-  }).join('');
-  return `<div class="card"><div class="card-head"><h3>Pautas (${lista.length})</h3></div>
-    ${tableShell(["Turma","Trimestre","Estado","Acções"], rows, {emptyMsg:"Nenhuma pauta submetida ainda."})}</div>`;
-}
-function verPauta(id){
-  const p = state.pautas.find(x=>x.id===id);
-  const t = state.turmas.find(x=>x.id===p.turmaId);
-  const alunosTurma = state.alunos.filter(a=>a.turmaId===p.turmaId);
-  const rows = alunosTurma.map(a=>`<tr><td>${esc(a.nome)}</td><td>${esc(p.notas?.[a.id]??'—')}</td></tr>`).join('');
-  openModal(`<div class="modal-head"><h3>Pauta — ${esc(turmaLabel(t))} (${esc(p.trimestre)})</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
-    <div class="modal-body">${tableShell(["Aluno","Nota"],rows)}</div>
-    <div class="modal-foot"><button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>`,{wide:true});
-}
-function confirmarPauta(id){
-  confirmAction("Confirmar esta pauta? Após confirmada, considera-se oficial.", async ()=>{
-    await db.collection('pautas').doc(id).update({estado:'confirmada'});
-    toast("Pauta confirmada.","ok");
-  });
-}
-function printPauta(id){
-  const p = state.pautas.find(x=>x.id===id);
-  const t = state.turmas.find(x=>x.id===p.turmaId);
-  const alunosTurma = state.alunos.filter(a=>a.turmaId===p.turmaId);
-  const rows = alunosTurma.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.nome)}</td><td>${esc(p.notas?.[a.id]??'—')}</td></tr>`).join('');
-  const html = `<div class="print-doc" id="print-area">
-    <div class="doc-head"><h1>${esc(state.school?.nome||'')}</h1><h2 style="margin-top:14px;font-size:15px;">PAUTA DE AVALIAÇÃO — ${esc(turmaLabel(t))} — ${esc(p.trimestre)}</h2></div>
-    <table class="slip-table"><tr><th>Nº</th><th>Aluno</th><th>Nota</th></tr>${rows}</table>
-    <div class="sign-row"><div class="sign-block">Professor(a)</div><div class="sign-block">Coordenação Pedagógica</div></div>
-  </div>`;
-  printHtml(html);
 }
 
 /* =================================================================
@@ -2864,101 +2733,601 @@ function editPlano(id){
     }
   },50);
 }
-function renderProfNotas(turmas){
-  const turmaId = state.viewParams.turmaId || (turmas[0]?.id||'');
-  const trimestre = state.viewParams.trimestre || '1º Trimestre';
-  if(!turmas.length) return `<div class="empty-state">Sem turmas alocadas.</div>`;
-  const alunosTurma = state.alunos.filter(a=>a.turmaId===turmaId);
-  const pauta = state.pautas.find(p=>p.turmaId===turmaId && p.trimestre===trimestre && p.professorId===state.funcionarioId);
-  const rows = alunosTurma.map(a=>`<tr><td>${esc(a.nome)}</td><td><input type="number" min="0" max="20" step="0.5" data-aluno="${a.id}" value="${pauta?.notas?.[a.id]??''}" ${pauta?.estado==='confirmada'?'disabled':''} style="max-width:90px;"></td></tr>`).join('');
-  return `<div class="card">
-    <div class="card-head"><h3>Lançamento de Notas</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select onchange="navigate('professor',{tab:'notas',turmaId:this.value,trimestre:'${trimestre}'})" style="width:auto;">
-          ${turmas.map(t=>`<option value="${t.id}" ${turmaId===t.id?'selected':''}>${esc(turmaLabel(t))}</option>`).join('')}
-        </select>
-        <select onchange="navigate('professor',{tab:'notas',turmaId:'${turmaId}',trimestre:this.value})" style="width:auto;">
-          ${['1º Trimestre','2º Trimestre','3º Trimestre'].map(tr=>`<option ${trimestre===tr?'selected':''}>${tr}</option>`).join('')}
-        </select>
-      </div>
-    </div>
-    ${pauta?`<p><span class="badge ${pauta.estado==='confirmada'?'badge-ok':'badge-warn'}">${pauta.estado==='confirmada'?'Pauta Confirmada':'Pauta '+(pauta.estado==='submetida'?'Submetida':'em Rascunho')}</span></p>`:''}
-    <div id="notas-body">${tableShell(["Aluno","Nota (0-20)"],rows,{emptyMsg:"Sem alunos nesta turma."})}</div>
-    ${pauta?.estado!=='confirmada'?`<div style="display:flex;gap:8px;margin-top:14px;">
-      <button class="btn btn-outline btn-sm" onclick="guardarNotas('${turmaId}','${trimestre}','${pauta?.id||''}',false)">Guardar Rascunho</button>
-      <button class="btn btn-accent btn-sm" onclick="guardarNotas('${turmaId}','${trimestre}','${pauta?.id||''}',true)">Submeter Pauta à Coordenação</button>
-    </div>`:''}
-  </div>`;
-}
-async function guardarNotas(turmaId,trimestre,pautaId,submeter){
-  const notas={};
-  document.querySelectorAll('#notas-body input').forEach(i=>{ if(i.value!=='') notas[i.dataset.aluno]=Number(i.value); });
-  const payload = {turmaId,trimestre,professorId:state.funcionarioId,notas,estado:submeter?'submetida':'rascunho'};
-  if(submeter) payload.submetidoEm=new Date().toISOString();
-  if(pautaId) await db.collection('pautas').doc(pautaId).update(payload);
-  else await db.collection('pautas').add(payload);
-  toast(submeter?"Pauta submetida à Coordenação Pedagógica.":"Rascunho guardado.","ok");
-}
 
 /* =================================================================
-   20. FINANCEIRO (Necessidades + Despesas) — Director & Financeiro
+   20. FINANCEIRO / TESOURARIA — Director & Financeiro
+   Caixa e Banco, fluxo financeiro, fundo de maneio, reconciliação bancária,
+   balancete, apuramento de IVA e INSS, despesas e necessidades.
 ================================================================== */
+const CATEG_ENTRADA = ['Fardas / Material','Cantina / Outros serviços','Donativos','Juros bancários','Outras receitas'];
+const CATEG_SAIDA = ['Salários','INSS','IRPS (retenção)','IVA','Água / Energia / Comunicações','Material didáctico','Manutenção','Alimentação','Transporte','Rendas','Comissões bancárias','Outras despesas'];
+const pad2 = n=>String(n).padStart(2,'0');
+const r2 = x=>Math.round((Number(x||0)+Number.EPSILON)*100)/100;
+
+function cfgFin(){ return {saldoInicialCaixa:0, saldoInicialBanco:0, dataInicio:'', ivaTaxa:16, ...(state.finCfg||{})}; }
+function contaDaForma(f){ return (!f||f==='Numerário')?'caixa':'banco'; }
+function ivaIncluido(valor,taxa){ taxa=Number(taxa||0); return taxa>0? r2(Number(valor)*taxa/(100+taxa)) : 0; }
+
+// Livro único: movimentos automáticos (mensalidades, matrículas, despesas pagas) + lançamentos manuais
+function livro(){
+  const L=[];
+  state.mensalidades.forEach(m=>{
+    const v=Number(m.valorPago||0);
+    if(v>0 && m.dataPagamento){
+      const a=state.alunos.find(x=>x.id===m.alunoId);
+      L.push({id:'men:'+m.id,auto:true,data:m.dataPagamento,conta:contaDaForma(m.formaPagamento),tipo:'entrada',categoria:'Mensalidades',
+        descricao:`Mensalidade ${MESES[Number(m.mes)]||''}/${m.ano||''} — ${a?a.nome:''}`,valor:v,iva:0,forma:m.formaPagamento||''});
+    }
+  });
+  state.matriculas.forEach(m=>{
+    const v=Number(m.valorMatricula||0);
+    if(m.estado==='paga' && v>0 && m.dataMatricula){
+      const a=state.alunos.find(x=>x.id===m.alunoId);
+      L.push({id:'mat:'+m.id,auto:true,data:m.dataMatricula,conta:contaDaForma(m.formaPagamento),tipo:'entrada',categoria:'Matrículas',
+        descricao:`${m.tipo==='renovacao'?'Renovação':'Matrícula'} ${m.anoLectivo||''} — ${a?a.nome:''}`,valor:v,iva:0,forma:m.formaPagamento||''});
+    }
+  });
+  (state.vendas||[]).forEach(v=>{
+    const t=Number(v.total||0);
+    if(v.estado==='paga' && t>0 && (v.dataPagamento||v.data))
+      L.push({id:'ven:'+v.id,auto:true,data:v.dataPagamento||v.data,conta:contaDaForma(v.formaPagamento),tipo:'entrada',categoria:'Cantina / Outros serviços',
+        descricao:`Venda ${v.numero} — ${v.clienteNome||''}`,valor:t,iva:ivaIncluido(t,0)+Number(v.ivaTotal||0),forma:v.formaPagamento||''});
+  });
+  state.despesas.forEach(d=>{
+    const v=Number(d.valor||0);
+    if(d.estado==='pago' && v>0 && d.data)
+      L.push({id:'des:'+d.id,auto:true,data:d.data,conta:contaDaForma(d.formaPagamento),tipo:'saida',categoria:d.categoria||'Outras despesas',
+        descricao:d.descricao||'',valor:v,iva:ivaIncluido(v,d.ivaTaxa),forma:d.formaPagamento||''});
+  });
+  state.movimentos.forEach(m=>{
+    L.push({id:'mov:'+m.id,docId:m.id,auto:false,data:m.data,conta:m.conta,tipo:m.tipo,categoria:m.categoria||'',descricao:m.descricao||'',
+      valor:Number(m.valor||0),iva:Number(m.ivaValor||0),transf:!!m.transferencia,documento:m.documento||'',ref:m.ref||'',fundoMovId:m.fundoMovId||''});
+  });
+  return L.filter(x=>x.data && x.valor>0).sort((a,b)=>a.data.localeCompare(b.data)||a.id.localeCompare(b.id));
+}
+function livroFiltrado(ate){ const c=cfgFin(); return livro().filter(x=>(!c.dataInicio||x.data>=c.dataInicio)&&(!ate||x.data<=ate)); }
+function fundoMovFiltrado(ate){ const c=cfgFin(); return state.fundoMov.filter(m=>m.data&&(!c.dataInicio||m.data>=c.dataInicio)&&(!ate||m.data<=ate)); }
+function saldosAte(ate){
+  const c=cfgFin(); const r={caixa:Number(c.saldoInicialCaixa||0), banco:Number(c.saldoInicialBanco||0)};
+  livroFiltrado(ate).forEach(x=>{ r[x.conta]+= x.tipo==='entrada'?x.valor:-x.valor; });
+  r.caixa=r2(r.caixa); r.banco=r2(r.banco); return r;
+}
+function saldoDoFundo(id,ate){ return r2(fundoMovFiltrado(ate).filter(m=>m.fundoId===id).reduce((s,m)=>s+(m.tipo==='entrada'?1:-1)*Number(m.valor||0),0)); }
+function saldoTotalFundos(ate){ return r2(fundoMovFiltrado(ate).reduce((s,m)=>s+(m.tipo==='entrada'?1:-1)*Number(m.valor||0),0)); }
+function fimDoMes(ano,mes){ return `${ano}-${pad2(Number(mes)+1)}-31`; }
+function contaNome(c){ return c==='caixa'?'Caixa':'Banco'; }
+function selMesAno(view,params,mes,ano,comTodos){
+  const mk = (k,v)=>`navigate('${view}',{...state.viewParams,${k}:${k==='mes'?`this.value`:`Number(this.value)`}})`;
+  return `<select onchange="${mk('mes')}" style="width:auto;">${comTodos?`<option value="todos" ${mes==='todos'?'selected':''}>Todo o ano</option>`:''}${MESES.map((m,i)=>`<option value="${i}" ${mes===i?'selected':''}>${m}</option>`).join('')}</select>
+  <select onchange="${mk('ano')}" style="width:auto;">${[ano-2,ano-1,ano,ano+1].map(y=>`<option value="${y}" ${y===ano?'selected':''}>${y}</option>`).join('')}</select>`;
+}
+function parMesAno(){
+  const now=new Date();
+  const ano = state.viewParams.ano!==undefined? Number(state.viewParams.ano) : now.getFullYear();
+  let mes = state.viewParams.mes;
+  mes = (mes===undefined||mes==='') ? now.getMonth() : (mes==='todos'?'todos':Number(mes));
+  return {ano,mes};
+}
+function imprimirFin(titulo, sub, cols, rows, extra){
+  const th = cols.map(c=>`<th>${esc(c)}</th>`).join('');
+  const tr = rows.map(r=>`<tr>${r.map((c,i)=>`<td${i>0&&typeof c==='string'&&/^[-\d\s.,]+(MT)?$/.test(c)?' style="text-align:right"':''}>${c===undefined||c===null?'':c}</td>`).join('')}</tr>`).join('');
+  printHtml(`<div class="print-doc" id="print-area" style="max-width:900px;">${docHeader(esc(titulo),esc(sub||''))}
+    <table class="slip-table"><tr>${th}</tr>${tr}</table>${extra||''}
+    <div class="sign-row"><div class="sign-block">O(A) Responsável Financeiro(a)</div><div class="sign-block">O(A) Director(a)</div></div></div>`);
+}
+function exportarCsvFin(nome, rows){
+  baixarFicheiro(new Blob(['﻿'+aoaParaCsv(rows)],{type:'text/csv;charset=utf-8'}), `${nome}_${todayISO()}.csv`);
+}
+
 function renderFinanceiro(){
-  const tab = state.viewParams.tab || 'necessidades';
-  const tabs = [['necessidades','Lista de Necessidades'],['despesas','Despesas']];
+  const pode = canEditModule('diretor','financeiro');
+  const tab = state.viewParams.tab || 'resumo';
+  const tabs = [['resumo','Resumo & Fluxo'],['caixa','Caixa & Banco'],['fundo','Fundo de Maneio'],['reconc','Reconciliação Bancária'],['balancete','Balancete'],['impostos','IVA & INSS'],['despesas','Despesas'],['necessidades','Requisições'],['ativos','Mapa de Activos']];
+  const corpo = {resumo:renderFinResumo,caixa:renderFinCaixa,fundo:renderFinFundo,reconc:renderFinReconc,balancete:renderFinBalancete,impostos:renderFinImpostos,despesas:renderDespesas,necessidades:renderNecessidades,ativos:renderAtivos}[tab]||renderFinResumo;
   return `<div class="tabs">${tabs.map(([id,lbl])=>`<div class="tab ${tab===id?'active':''}" onclick="navigate('financeiro',{tab:'${id}'})">${lbl}</div>`).join('')}</div>
-  ${tab==='necessidades'?renderNecessidades():renderDespesas()}`;
+  ${pode?'':'<p class="faint">Apenas leitura.</p>'}${corpo()}`;
 }
-function renderNecessidades(){
-  const lista = state.necessidades.slice().sort((a,b)=>(b.criadoEm||'').localeCompare(a.criadoEm||''));
-  const badgeMap = {pendente:['badge-warn','Pendente'],aprovada:['badge-info','Aprovada'],pago:['badge-ok','Atendida/Paga'],rejeitada:['badge-danger','Rejeitada']};
-  const rows = lista.map(n=>{
-    const b = badgeMap[n.estado]||badgeMap.pendente;
-    return `<tr><td><b>${esc(n.descricao)}</b><div class="faint">${esc(n.departamento||'')}</div></td>
-      <td>${fmtMZN(n.valorEstimado)}</td><td><span class="badge ${n.prioridade==='Alta'?'badge-danger':n.prioridade==='Média'?'badge-warn':'badge-gray'}">${esc(n.prioridade||'Normal')}</span></td>
-      <td><span class="badge ${b[0]}">${b[1]}</span></td>
-      <td class="row-actions">
-        ${n.estado!=='pago'?`<button class="btn btn-ok btn-sm" onclick="atenderNecessidade('${n.id}')">Converter em Despesa / Pagar</button>`:''}
-        <button class="btn btn-danger btn-sm" onclick="deleteDoc('necessidades','${n.id}','necessidade')">Remover</button>
-      </td></tr>`;
+
+/* ---- Resumo & fluxo financeiro ---- */
+function renderFinResumo(){
+  const ano = state.viewParams.ano!==undefined? Number(state.viewParams.ano) : new Date().getFullYear();
+  const hoje = todayISO(), c = cfgFin();
+  const s = saldosAte(hoje), fundo = saldoTotalFundos(hoje);
+  const inicial = Number(c.saldoInicialCaixa||0)+Number(c.saldoInicialBanco||0);
+  const mensal = Array.from({length:12},()=>({e:0,s:0}));
+  let antes = inicial;
+  const acc = (data,tipo,valor)=>{
+    const y=Number(data.slice(0,4)), m=Number(data.slice(5,7))-1;
+    if(y<ano) antes += tipo==='entrada'?valor:-valor;
+    else if(y===ano){ if(tipo==='entrada') mensal[m].e+=valor; else mensal[m].s+=valor; }
+  };
+  livroFiltrado().filter(x=>!x.transf).forEach(x=>acc(x.data,x.tipo,x.valor));
+  fundoMovFiltrado().filter(m=>m.tipo==='uso').forEach(m=>acc(m.data,'saida',Number(m.valor||0)));
+  const mx = Math.max(1,...mensal.map(m=>Math.max(m.e,m.s)));
+  let acum = antes, te=0, ts=0;
+  const rows = mensal.map((m,i)=>{
+    acum += m.e-m.s; te+=m.e; ts+=m.s;
+    return `<tr><td><b>${MESES[i]}</b></td>
+      <td><div style="display:flex;align-items:center;gap:8px;"><div style="height:8px;background:var(--ok);width:${(m.e/mx*120).toFixed(0)}px;border-radius:4px;"></div>${fmtMZN(m.e)}</div></td>
+      <td><div style="display:flex;align-items:center;gap:8px;"><div style="height:8px;background:var(--danger);width:${(m.s/mx*120).toFixed(0)}px;border-radius:4px;"></div>${fmtMZN(m.s)}</div></td>
+      <td style="color:${m.e-m.s<0?'var(--danger)':'var(--ok)'}">${fmtMZN(m.e-m.s)}</td><td><b>${fmtMZN(acum)}</b></td></tr>`;
   }).join('');
-  return `<div class="card"><div class="card-head"><h3>Lista de Necessidades (${lista.length})</h3>
-    <button class="btn btn-primary btn-sm" onclick="editNecessidade()">+ Nova Necessidade</button></div>
-    ${tableShell(["Descrição","Valor Estimado","Prioridade","Estado","Acções"], rows, {emptyMsg:"Nenhuma necessidade registada."})}</div>`;
+  return `
+  <div class="grid-cols cols-4" style="margin-bottom:16px;">
+    <div class="kpi"><div class="lbl">💵 Saldo em Caixa</div><div class="val">${fmtMZN(s.caixa)}</div></div>
+    <div class="kpi"><div class="lbl">🏦 Saldo no Banco</div><div class="val">${fmtMZN(s.banco)}</div></div>
+    <div class="kpi"><div class="lbl">👛 Fundo de Maneio</div><div class="val">${fmtMZN(fundo)}</div></div>
+    <div class="kpi"><div class="lbl">Liquidez total</div><div class="val">${fmtMZN(s.caixa+s.banco+fundo)}</div></div>
+  </div>
+  ${!(c.dataInicio)?`<div class="card" style="margin-bottom:16px;border-left:4px solid var(--warn);"><p>Defina os <b>saldos iniciais</b> de caixa e banco (separador <b>Caixa & Banco → ⚙️ Saldos iniciais</b>) para que os saldos reflictam a realidade.</p></div>`:''}
+  <div class="card"><div class="card-head"><h3>Fluxo financeiro — ${ano}</h3>
+    <div style="display:flex;gap:8px;"><select onchange="navigate('financeiro',{tab:'resumo',ano:Number(this.value)})" style="width:auto;">${[ano-2,ano-1,ano,ano+1].map(y=>`<option value="${y}" ${y===ano?'selected':''}>${y}</option>`).join('')}</select></div></div>
+    <p class="faint" style="margin-bottom:8px;">Entradas e saídas operacionais (mensalidades, matrículas, despesas, salários, utilizações do fundo de maneio). Transferências entre caixa, banco e fundo de maneio não contam como receita nem despesa.</p>
+    ${tableShell(["Mês","Entradas","Saídas","Resultado","Liquidez acumulada"], rows)}
+    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:12px;"><span>Total entradas: <b style="color:var(--ok)">${fmtMZN(te)}</b></span><span>Total saídas: <b style="color:var(--danger)">${fmtMZN(ts)}</b></span><span>Resultado do ano: <b>${fmtMZN(te-ts)}</b></span></div>
+  </div>`;
 }
-function editNecessidade(){
+
+/* ---- Caixa & Banco ---- */
+function renderFinCaixa(){
+  const conta = state.viewParams.conta || 'caixa';
+  const {ano,mes} = parMesAno();
+  const c = cfgFin(), pode = canEditModule('diretor','financeiro');
+  const ini = conta==='caixa'? c.saldoInicialCaixa : conta==='banco'? c.saldoInicialBanco : Number(c.saldoInicialCaixa||0)+Number(c.saldoInicialBanco||0);
+  const de = mes==='todos'? `${ano}-01-01` : `${ano}-${pad2(mes+1)}-01`;
+  const ate = mes==='todos'? `${ano}-12-31` : `${ano}-${pad2(mes+1)}-31`;
+  const todos = livroFiltrado().filter(x=>conta==='todas'||x.conta===conta);
+  let run = Number(ini||0);
+  todos.filter(x=>x.data<de).forEach(x=>{ run += x.tipo==='entrada'?x.valor:-x.valor; });
+  const abertura = run; let te=0, ts=0;
+  const rows = todos.filter(x=>x.data>=de && x.data<=ate).map(x=>{
+    run += x.tipo==='entrada'?x.valor:-x.valor;
+    if(x.tipo==='entrada') te+=x.valor; else ts+=x.valor;
+    const acao = (!x.auto && pode)? `<button class="btn btn-danger btn-sm" onclick="removerMovimento('${x.docId}')">Remover</button>` : (x.auto?'<span class="faint">automático</span>':'');
+    return `<tr><td>${fmtDate(x.data)}</td><td><b>${esc(x.descricao)}</b>${x.documento?`<div class="faint">Doc.: ${esc(x.documento)}</div>`:''}</td>
+      <td>${esc(x.categoria)}${x.transf?' <span class="badge badge-info">transferência</span>':''}</td><td>${conta==='todas'?esc(contaNome(x.conta)):esc(x.forma||contaNome(x.conta))}</td>
+      <td style="color:var(--ok)">${x.tipo==='entrada'?fmtMZN(x.valor):''}</td><td style="color:var(--danger)">${x.tipo==='saida'?fmtMZN(x.valor):''}</td>
+      <td><b>${fmtMZN(run)}</b></td><td class="row-actions">${acao}</td></tr>`;
+  }).join('');
+  const s = saldosAte();
+  return `
+  <div class="grid-cols cols-3" style="margin-bottom:16px;">
+    <div class="kpi"><div class="lbl">💵 Caixa (hoje)</div><div class="val">${fmtMZN(s.caixa)}</div></div>
+    <div class="kpi"><div class="lbl">🏦 Banco (hoje)</div><div class="val">${fmtMZN(s.banco)}</div></div>
+    <div class="kpi"><div class="lbl">Total</div><div class="val">${fmtMZN(s.caixa+s.banco)}</div></div>
+  </div>
+  <div class="card"><div class="card-head"><h3>Livro de ${conta==='caixa'?'Caixa':conta==='banco'?'Banco':'Caixa e Banco'}</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select onchange="navigate('financeiro',{...state.viewParams,tab:'caixa',conta:this.value})" style="width:auto;">
+        <option value="caixa" ${conta==='caixa'?'selected':''}>Caixa</option><option value="banco" ${conta==='banco'?'selected':''}>Banco</option><option value="todas" ${conta==='todas'?'selected':''}>Ambos</option></select>
+      ${selMesAno('financeiro',{},mes,ano,true)}
+      ${pode?`<button class="btn btn-ok btn-sm" onclick="editMovimento('entrada')">+ Entrada</button>
+      <button class="btn btn-danger btn-sm" onclick="editMovimento('saida')">+ Saída</button>
+      <button class="btn btn-outline btn-sm" onclick="editTransferencia()">⇄ Depósito / Levantamento</button>
+      <button class="btn btn-outline btn-sm" onclick="editSaldosIniciais()">⚙️ Saldos iniciais</button>`:''}
+    </div></div>
+    <p class="faint" style="margin-bottom:8px;">Mensalidades, matrículas pagas e despesas pagas entram automaticamente (numerário → caixa; restantes formas de pagamento → banco). Saldo de abertura do período: <b>${fmtMZN(abertura)}</b></p>
+    ${tableShell(["Data","Descrição","Categoria","Forma / Conta","Entrada","Saída","Saldo","Acções"], rows, {emptyMsg:'Sem movimentos neste período.'})}
+    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:12px;"><span>Entradas: <b style="color:var(--ok)">${fmtMZN(te)}</b></span><span>Saídas: <b style="color:var(--danger)">${fmtMZN(ts)}</b></span><span>Saldo final do período: <b>${fmtMZN(run)}</b></span></div>
+  </div>`;
+}
+function editSaldosIniciais(){
+  const c = cfgFin();
   openFormModal({
-    title:"Nova Necessidade",
+    title:'Saldos iniciais e parâmetros',
     fields:[
-      {key:'descricao',label:'Descrição da necessidade',required:true},
-      {key:'departamento',label:'Departamento/Sector',half:true},
-      {key:'valorEstimado',label:'Valor Estimado (MT)',type:'number',half:true},
-      {key:'prioridade',label:'Prioridade',type:'select',options:['Baixa','Média','Alta']}
+      {key:'dataInicio',label:'Data de início da escrituração',type:'date',required:true,help:'Os movimentos anteriores a esta data não entram nos saldos.'},
+      {key:'saldoInicialCaixa',label:'Saldo inicial do Caixa (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'saldoInicialBanco',label:'Saldo inicial do Banco (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'ivaTaxa',label:'Taxa de IVA (%)',type:'number',step:'0.01',half:true}
     ],
-    onSubmit: async(data)=>{
-      await db.collection('necessidades').add({...data,estado:'pendente',criadoEm:new Date().toISOString()});
-      toast("Necessidade registada.","ok");
+    initial:{...c, dataInicio:c.dataInicio||todayISO().slice(0,4)+'-01-01'},
+    onSubmit: async(d)=>{
+      await db.collection('config').doc('financeiro').set({dataInicio:d.dataInicio, saldoInicialCaixa:Number(d.saldoInicialCaixa||0), saldoInicialBanco:Number(d.saldoInicialBanco||0), ivaTaxa:Number(d.ivaTaxa||16)},{merge:true});
+      toast('Saldos iniciais guardados.','ok');
     }
   });
 }
-function atenderNecessidade(id){
-  const n = state.necessidades.find(x=>x.id===id);
+function opcoesIva(){ const t=Number(cfgFin().ivaTaxa||16); return [['0','Sem IVA / isento'],[String(t),`IVA ${t}% (incluído no valor)`]]; }
+function editMovimento(tipo){
+  const ent = tipo==='entrada';
   openFormModal({
-    title:"Pagar Necessidade / Registar Despesa",
+    title: ent?'Nova entrada':'Nova saída',
     fields:[
-      {key:'valor',label:'Valor Efectivo (MT)',type:'number',required:true},
-      {key:'formaPagamento',label:'Forma de Pagamento',type:'select',required:true,options:FORMAS_PAGAMENTO},
-      {key:'data',label:'Data',type:'date',required:true}
+      {key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'conta',label:ent?'Entrou em':'Saiu de',type:'select',required:true,half:true,options:[['caixa','Caixa (numerário)'],['banco','Banco']]},
+      {key:'categoria',label:'Categoria',type:'select',required:true,options:ent?CATEG_ENTRADA:CATEG_SAIDA},
+      {key:'descricao',label:'Descrição',required:true},
+      {key:'valor',label:'Valor (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'ivaTaxa',label:'IVA',type:'select',half:true,options:opcoesIva()},
+      {key:'documento',label:'N.º do documento (factura, recibo, talão)'}
     ],
-    initial:{valor:n.valorEstimado,data:todayISO()},
-    submitLabel:"Confirmar Pagamento",
-    onSubmit: async(data)=>{
-      await db.collection('despesas').add({descricao:n.descricao,categoria:n.departamento||'Necessidade',valor:data.valor,formaPagamento:data.formaPagamento,data:data.data,estado:'pago',criadoEm:new Date().toISOString()});
-      await db.collection('necessidades').doc(id).update({estado:'pago'});
-      toast("Necessidade paga e despesa registada.","ok");
+    initial:{data:todayISO(),conta:'caixa',ivaTaxa:'0'},
+    onSubmit: async(d)=>{
+      const valor = r2(d.valor); if(!(valor>0)) throw new Error('Valor inválido.');
+      if(!ent){ const s=saldosAte(); if(valor>s[d.conta]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(d.conta).toLowerCase()}: ${fmtMZN(s[d.conta])}.`); }
+      await db.collection('movimentos').add({data:d.data,conta:d.conta,tipo,categoria:d.categoria,descricao:d.descricao,valor,
+        ivaTaxa:Number(d.ivaTaxa||0), ivaValor:ivaIncluido(valor,d.ivaTaxa), documento:d.documento||'', criadoPor:state.nomeUtilizador||'', criadoEm:new Date().toISOString()});
+      toast(ent?'Entrada registada.':'Saída registada.','ok');
     }
   });
 }
+function editTransferencia(){
+  openFormModal({
+    title:'Depósito / Levantamento',
+    fields:[
+      {key:'sentido',label:'Operação',type:'select',required:true,options:[['b2c','Levantamento: do Banco para o Caixa'],['c2b','Depósito: do Caixa para o Banco']]},
+      {key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'valor',label:'Valor (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'documento',label:'N.º do talão / comprovativo'}
+    ],
+    initial:{data:todayISO(),sentido:'b2c'},
+    onSubmit: async(d)=>{
+      const valor=r2(d.valor); if(!(valor>0)) throw new Error('Valor inválido.');
+      const de = d.sentido==='b2c'?'banco':'caixa', para = d.sentido==='b2c'?'caixa':'banco';
+      const s=saldosAte(); if(valor>s[de]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(de).toLowerCase()}: ${fmtMZN(s[de])}.`);
+      const ref='tr:'+Date.now(); const batch=db.batch(); const now=new Date().toISOString();
+      const base={data:d.data,valor,categoria:'Transferência interna',transferencia:true,documento:d.documento||'',ref,ivaValor:0,criadoPor:state.nomeUtilizador||'',criadoEm:now};
+      batch.set(db.collection('movimentos').doc(),{...base,conta:de,tipo:'saida',descricao:`${d.sentido==='b2c'?'Levantamento':'Depósito'} — saída de ${contaNome(de).toLowerCase()}`});
+      batch.set(db.collection('movimentos').doc(),{...base,conta:para,tipo:'entrada',descricao:`${d.sentido==='b2c'?'Levantamento':'Depósito'} — entrada em ${contaNome(para).toLowerCase()}`});
+      await batch.commit(); toast('Transferência registada.','ok');
+    }
+  });
+}
+function removerMovimento(id){
+  const m = state.movimentos.find(x=>x.id===id); if(!m) return;
+  if(m.fundoMovId){ toast('Este movimento pertence ao Fundo de Maneio. Anule-o no separador Fundo de Maneio.','err'); return; }
+  if(m.ref && /^(iva|inss|irps|sal):/.test(m.ref)){ /* pagamentos fiscais podem ser anulados */ }
+  const par = m.ref? state.movimentos.filter(x=>x.ref===m.ref) : [m];
+  confirmAction(par.length>1?'Remover esta transferência (as duas linhas)?':'Remover este movimento?', async()=>{
+    const batch=db.batch(); par.forEach(x=>batch.delete(db.collection('movimentos').doc(x.id))); await batch.commit(); toast('Removido.','ok');
+  });
+}
+
+/* ---- Fundo de Maneio ---- */
+function renderFinFundo(){
+  const pode = canEditModule('diretor','financeiro');
+  const fundos = state.fundos.slice().sort((a,b)=>(a.estado==='fechado')-(b.estado==='fechado')||(b.criadoEm||'').localeCompare(a.criadoEm||''));
+  const sel = state.viewParams.fundoId || (fundos[0]&&fundos[0].id) || '';
+  const f = fundos.find(x=>x.id===sel);
+  const cards = fundos.map(x=>{
+    const ent=state.fundoMov.filter(m=>m.fundoId===x.id&&m.tipo==='entrada').reduce((s,m)=>s+Number(m.valor||0),0);
+    const uso=state.fundoMov.filter(m=>m.fundoId===x.id&&m.tipo==='uso').reduce((s,m)=>s+Number(m.valor||0),0);
+    return `<div class="card" style="cursor:pointer;${x.id===sel?'outline:2px solid var(--primary);':''}" onclick="navigate('financeiro',{tab:'fundo',fundoId:'${x.id}'})">
+      <b>${esc(x.nome)}</b> ${x.estado==='fechado'?'<span class="badge badge-gray">Fechado</span>':'<span class="badge badge-ok">Activo</span>'}
+      <div class="faint">Responsável: ${esc(x.responsavel||'—')}</div>
+      <div style="font-size:22px;font-weight:700;margin:6px 0;">${fmtMZN(saldoDoFundo(x.id))}</div>
+      <div class="faint">Recebido ${fmtMZN(ent)} · Utilizado ${fmtMZN(uso)}</div></div>`;
+  }).join('');
+  let detalhe='';
+  if(f){
+    const movs = state.fundoMov.filter(m=>m.fundoId===f.id).sort((a,b)=>a.data.localeCompare(b.data)||(a.criadoEm||'').localeCompare(b.criadoEm||''));
+    let run=0;
+    const rows = movs.map(m=>{
+      run += m.tipo==='entrada'?Number(m.valor):-Number(m.valor);
+      const orig = m.tipo==='entrada'? `<span class="badge badge-info">${m.origem==='banco'?'Transferência bancária':'Levantamento do caixa'}</span>`
+                 : m.tipo==='devolucao'? `<span class="badge badge-gray">Devolvido a ${m.origem==='banco'?'banco':'caixa'}</span>` : esc(m.categoria||'');
+      const just = m.tipo==='uso'? `<b>${esc(m.justificativo||'')}</b>${m.documento?`<div class="faint">Doc.: ${esc(m.documento)}</div>`:'<div class="faint" style="color:var(--danger)">Sem comprovativo</div>'}` : esc(m.descricao||'');
+      return `<tr><td>${fmtDate(m.data)}</td><td>${m.tipo==='entrada'?'Entrada':m.tipo==='uso'?'Utilização':'Devolução'}</td><td>${orig}</td><td>${just}</td>
+        <td style="color:var(--ok)">${m.tipo==='entrada'?fmtMZN(m.valor):''}</td><td style="color:var(--danger)">${m.tipo!=='entrada'?fmtMZN(m.valor):''}</td><td><b>${fmtMZN(run)}</b></td>
+        <td class="row-actions">${pode&&f.estado!=='fechado'?`<button class="btn btn-danger btn-sm" onclick="anularFundoMov('${m.id}')">Anular</button>`:''}</td></tr>`;
+    }).join('');
+    detalhe = `<div class="card" style="margin-top:16px;"><div class="card-head"><h3>${esc(f.nome)} — movimentos</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      ${pode&&f.estado!=='fechado'?`<button class="btn btn-primary btn-sm" onclick="editFundoUso('${f.id}')">− Registar utilização</button>
+        <button class="btn btn-outline btn-sm" onclick="editFundoReforco('${f.id}')">+ Reforçar fundo</button>
+        <button class="btn btn-outline btn-sm" onclick="editFundoFechar('${f.id}')">Devolver saldo e fechar</button>`:''}
+      <button class="btn btn-outline btn-sm" onclick="imprimirFundo('${f.id}')">🖨️ Imprimir mapa</button></div></div>
+      <p class="faint" style="margin-bottom:8px;">Saldo disponível: <b>${fmtMZN(saldoDoFundo(f.id))}</b>. Cada utilização exige justificação e é contada como despesa. A proveniência de cada entrada fica registada: levantamento do caixa (reduz o saldo do caixa) ou transferência bancária (reduz o saldo do banco).</p>
+      ${tableShell(["Data","Tipo","Proveniência / Categoria","Justificação / Descrição","Entrada","Saída","Saldo","Acções"], rows, {emptyMsg:'Sem movimentos.'})}</div>`;
+  }
+  return `<div class="card-head" style="margin-bottom:10px;"><h3>Fundos de maneio</h3>${pode?`<button class="btn btn-primary btn-sm" onclick="editNovoFundo()">+ Novo fundo de maneio</button>`:''}</div>
+    ${fundos.length?`<div class="grid-cols cols-3">${cards}</div>`:`<div class="empty-state"><div class="ic">👛</div><p>Ainda não há fundo de maneio. Crie um indicando o responsável, o valor e a proveniência (caixa ou transferência bancária).</p></div>`}
+    ${detalhe}`;
+}
+const ORIGENS_FUNDO = [['caixa','Levantamento do Caixa (reduz o saldo do caixa)'],['banco','Transferência bancária (reduz o saldo do banco)']];
+async function gravarEntradaFundo(fundoId, d, criarFundo){
+  const valor=r2(d.valor); if(!(valor>0)) throw new Error('Valor inválido.');
+  const s=saldosAte(); if(valor>s[d.origem]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(d.origem).toLowerCase()}: ${fmtMZN(s[d.origem])}.`);
+  const batch=db.batch(), now=new Date().toISOString();
+  let fRef = fundoId? db.collection('fundos').doc(fundoId) : db.collection('fundos').doc();
+  if(criarFundo) batch.set(fRef,{nome:d.nome,responsavel:d.responsavel||'',estado:'activo',criadoEm:now,criadoPor:state.nomeUtilizador||''});
+  const fmRef = db.collection('fundoMov').doc(), mvRef = db.collection('movimentos').doc();
+  batch.set(fmRef,{fundoId:fRef.id,tipo:'entrada',data:d.data,valor,origem:d.origem,descricao:criarFundo?'Constituição do fundo':'Reforço do fundo',documento:d.documento||'',movimentoId:mvRef.id,criadoEm:now});
+  batch.set(mvRef,{data:d.data,conta:d.origem,tipo:'saida',categoria:'Fundo de maneio (transferência)',transferencia:true,valor,ivaValor:0,
+    descricao:`Fundo de maneio${d.nome?' — '+d.nome:''} (${d.origem==='banco'?'transferência bancária':'levantamento do caixa'})`,documento:d.documento||'',fundoMovId:fmRef.id,criadoPor:state.nomeUtilizador||'',criadoEm:now});
+  await batch.commit();
+  return fRef.id;
+}
+function editNovoFundo(){
+  openFormModal({
+    title:'Novo fundo de maneio',
+    fields:[
+      {key:'nome',label:'Nome do fundo (ex.: Fundo de maneio — Secretaria)',required:true},
+      {key:'responsavel',label:'Responsável pelo fundo',required:true},
+      {key:'valor',label:'Valor do fundo (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'origem',label:'Proveniência do fundo',type:'select',required:true,options:ORIGENS_FUNDO},
+      {key:'documento',label:'N.º da transferência / guia de levantamento',required:true}
+    ],
+    initial:{data:todayISO(),origem:'banco'},
+    onSubmit: async(d)=>{ const id=await gravarEntradaFundo(null,d,true); state.viewParams={tab:'fundo',fundoId:id}; toast('Fundo de maneio criado.','ok'); }
+  });
+}
+function editFundoReforco(id){
+  const f=state.fundos.find(x=>x.id===id);
+  openFormModal({
+    title:'Reforçar '+f.nome,
+    fields:[
+      {key:'valor',label:'Valor (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'origem',label:'Proveniência',type:'select',required:true,options:ORIGENS_FUNDO},
+      {key:'documento',label:'N.º da transferência / guia de levantamento',required:true}
+    ],
+    initial:{data:todayISO(),origem:'banco'},
+    onSubmit: async(d)=>{ await gravarEntradaFundo(id,{...d,nome:f.nome},false); toast('Fundo reforçado.','ok'); }
+  });
+}
+function editFundoUso(id){
+  const f=state.fundos.find(x=>x.id===id); const saldo=saldoDoFundo(id);
+  openFormModal({
+    title:`Utilização — ${f.nome} (saldo ${fmtMZN(saldo)})`,
+    fields:[
+      {key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'valor',label:'Valor (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'categoria',label:'Categoria da despesa',type:'select',required:true,half:true,options:CATEG_SAIDA},
+      {key:'ivaTaxa',label:'IVA',type:'select',half:true,options:opcoesIva()},
+      {key:'justificativo',label:'Justificação (para que foi usado, quem autorizou)',type:'textarea',required:true},
+      {key:'documento',label:'N.º do recibo / factura (comprovativo)'}
+    ],
+    initial:{data:todayISO(),ivaTaxa:'0'},
+    onSubmit: async(d)=>{
+      const valor=r2(d.valor); if(!(valor>0)) throw new Error('Valor inválido.');
+      if(valor>saldoDoFundo(id)+0.004) throw new Error('O valor excede o saldo do fundo ('+fmtMZN(saldoDoFundo(id))+').');
+      if(String(d.justificativo||'').trim().length<10) throw new Error('A justificação é obrigatória (mínimo 10 caracteres).');
+      await db.collection('fundoMov').add({fundoId:id,tipo:'uso',data:d.data,valor,categoria:d.categoria,justificativo:d.justificativo.trim(),documento:d.documento||'',
+        ivaTaxa:Number(d.ivaTaxa||0),ivaValor:ivaIncluido(valor,d.ivaTaxa),registadoPor:state.nomeUtilizador||'',criadoEm:new Date().toISOString()});
+      toast('Utilização registada.','ok');
+    }
+  });
+}
+function editFundoFechar(id){
+  const f=state.fundos.find(x=>x.id===id); const saldo=saldoDoFundo(id);
+  openFormModal({
+    title:'Devolver saldo e fechar — '+f.nome,
+    fields:[
+      {key:'valor',label:'Saldo a devolver (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'origem',label:'Devolvido para',type:'select',required:true,options:[['caixa','Caixa'],['banco','Banco (depósito)']]},
+      {key:'documento',label:'N.º do talão / comprovativo'}
+    ],
+    initial:{valor:saldo,data:todayISO(),origem:'caixa'},
+    onSubmit: async(d)=>{
+      const valor=r2(d.valor);
+      if(Math.abs(valor-saldo)>0.004) throw new Error('Para fechar o fundo, devolva exactamente o saldo: '+fmtMZN(saldo)+'.');
+      const batch=db.batch(), now=new Date().toISOString();
+      if(valor>0){
+        const fmRef=db.collection('fundoMov').doc(), mvRef=db.collection('movimentos').doc();
+        batch.set(fmRef,{fundoId:id,tipo:'devolucao',data:d.data,valor,origem:d.origem,descricao:'Devolução do saldo',documento:d.documento||'',movimentoId:mvRef.id,criadoEm:now});
+        batch.set(mvRef,{data:d.data,conta:d.origem,tipo:'entrada',categoria:'Fundo de maneio (transferência)',transferencia:true,valor,ivaValor:0,
+          descricao:`Devolução do fundo de maneio — ${f.nome}`,documento:d.documento||'',fundoMovId:fmRef.id,criadoPor:state.nomeUtilizador||'',criadoEm:now});
+      }
+      batch.update(db.collection('fundos').doc(id),{estado:'fechado',fechadoEm:now});
+      await batch.commit(); toast('Fundo fechado.','ok');
+    }
+  });
+}
+function anularFundoMov(id){
+  const m=state.fundoMov.find(x=>x.id===id); if(!m) return;
+  if(m.tipo==='entrada' && state.fundoMov.filter(x=>x.fundoId===m.fundoId).length>1 && saldoDoFundo(m.fundoId)-Number(m.valor)<-0.004){ toast('Não é possível anular: o fundo já foi utilizado além do saldo restante.','err'); return; }
+  confirmAction('Anular este movimento do fundo? O movimento de caixa/banco associado também é anulado.', async()=>{
+    const batch=db.batch(); batch.delete(db.collection('fundoMov').doc(id));
+    if(m.movimentoId) batch.delete(db.collection('movimentos').doc(m.movimentoId));
+    await batch.commit(); toast('Anulado.','ok');
+  });
+}
+function imprimirFundo(id){
+  const f=state.fundos.find(x=>x.id===id); if(!f) return; let run=0;
+  const movs=state.fundoMov.filter(m=>m.fundoId===id).sort((a,b)=>a.data.localeCompare(b.data));
+  const rows=movs.map(m=>{ run+=m.tipo==='entrada'?Number(m.valor):-Number(m.valor);
+    return [fmtDate(m.data), m.tipo==='entrada'?`Entrada — ${m.origem==='banco'?'transferência bancária':'levantamento do caixa'}${m.documento?' (doc. '+esc(m.documento)+')':''}`:m.tipo==='uso'?`${esc(m.categoria)} — ${esc(m.justificativo)}${m.documento?' (doc. '+esc(m.documento)+')':' (sem comprovativo)'}`:'Devolução do saldo',
+      m.tipo==='entrada'?fmtMZN(m.valor):'', m.tipo!=='entrada'?fmtMZN(m.valor):'', fmtMZN(run)]; });
+  imprimirFin('MAPA DO FUNDO DE MANEIO', `${f.nome} · Responsável: ${f.responsavel||'—'}`, ['Data','Descrição / Justificação','Entrada','Saída','Saldo'], rows);
+}
+
+/* ---- Reconciliação bancária ---- */
+function renderFinReconc(){
+  const {ano,mes:m0} = parMesAno(); const mes = m0==='todos'?new Date().getMonth():m0;
+  const key = `${ano}-${pad2(mes+1)}`, pode = canEditModule('diretor','financeiro');
+  const rec = state.reconciliacoes.find(r=>r.id===key) || {};
+  const fechada = rec.estado==='fechada';
+  const marcados = new Set(rec.marcados||[]);
+  const anteriores = new Set(); state.reconciliacoes.filter(r=>r.id<key).forEach(r=>(r.marcados||[]).forEach(i=>anteriores.add(i)));
+  const ate = fimDoMes(ano,mes);
+  const linhas = livroFiltrado(ate).filter(x=>x.conta==='banco' && !anteriores.has(x.id));
+  const saldoLivros = saldosAte(ate).banco;
+  const extracto = Number(rec.saldoExtracto||0);
+  let transE=0, transS=0;
+  linhas.forEach(x=>{ if(!marcados.has(x.id)){ if(x.tipo==='entrada') transE+=x.valor; else transS+=x.valor; } });
+  const ajustado = r2(extracto + transE - transS), dif = r2(ajustado - saldoLivros);
+  const ok = rec.saldoExtracto!==undefined && Math.abs(dif)<0.005;
+  const rows = linhas.map(x=>`<tr><td><input type="checkbox" ${marcados.has(x.id)?'checked':''} ${(!pode||fechada)?'disabled':''} onchange="toggleMarcaRec('${key}','${x.id}')"></td>
+    <td>${fmtDate(x.data)}</td><td><b>${esc(x.descricao)}</b>${x.documento?`<div class="faint">Doc.: ${esc(x.documento)}</div>`:''}</td><td>${esc(x.forma||x.categoria)}</td>
+    <td style="color:var(--ok)">${x.tipo==='entrada'?fmtMZN(x.valor):''}</td><td style="color:var(--danger)">${x.tipo==='saida'?fmtMZN(x.valor):''}</td></tr>`).join('');
+  return `<div class="card"><div class="card-head"><h3>Reconciliação bancária — ${MESES[mes]} de ${ano} ${fechada?'<span class="badge badge-ok">Fechada</span>':ok?'<span class="badge badge-ok">Reconciliada</span>':'<span class="badge badge-warn">Em curso</span>'}</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">${selMesAno('financeiro',{},mes,ano,false)}
+    <button class="btn btn-outline btn-sm" onclick="imprimirReconc('${key}')">🖨️ Imprimir</button></div></div>
+    <p class="faint" style="margin-bottom:10px;">Marque os movimentos que <b>aparecem no extracto bancário</b>. Os não marcados ficam “em trânsito” (depósitos ou pagamentos ainda não processados pelo banco).</p>
+    <div class="grid-cols cols-3" style="margin-bottom:12px;">
+      <div class="kpi"><div class="lbl">Saldo do banco nos livros</div><div class="val">${fmtMZN(saldoLivros)}</div></div>
+      <div class="kpi"><div class="lbl">Saldo do extracto bancário</div>
+        <input type="number" step="0.01" value="${rec.saldoExtracto!==undefined?rec.saldoExtracto:''}" ${(!pode||fechada)?'disabled':''} onchange="guardarSaldoExtracto('${key}',this.value)" style="font-size:18px;font-weight:700;"></div>
+      <div class="kpi"><div class="lbl">Diferença por explicar</div><div class="val" style="color:${ok?'var(--ok)':'var(--danger)'}">${rec.saldoExtracto===undefined?'—':fmtMZN(dif)}</div></div>
+    </div>
+    <table class="slip-table" style="max-width:520px;margin-bottom:12px;"><tr><td>Saldo do extracto</td><td style="text-align:right">${fmtMZN(extracto)}</td></tr>
+      <tr><td>+ Depósitos em trânsito</td><td style="text-align:right">${fmtMZN(transE)}</td></tr>
+      <tr><td>− Pagamentos em trânsito</td><td style="text-align:right">${fmtMZN(transS)}</td></tr>
+      <tr><td><b>= Saldo do extracto ajustado</b></td><td style="text-align:right"><b>${fmtMZN(ajustado)}</b></td></tr>
+      <tr><td><b>Saldo nos livros</b></td><td style="text-align:right"><b>${fmtMZN(saldoLivros)}</b></td></tr></table>
+    ${rec.saldoExtracto!==undefined && !ok?`<p style="color:var(--danger);margin-bottom:10px;">Há uma diferença de ${fmtMZN(dif)}. Normalmente são lançamentos do extracto que ainda não estão nos livros (comissões, juros, depósitos directos). Registe-os em <b>Caixa & Banco → + Entrada / + Saída</b> (conta Banco).</p>`:''}
+    ${tableShell(["✔","Data","Descrição","Forma","Entrada","Saída"], rows, {emptyMsg:'Sem movimentos no banco até ao fim deste mês.'})}
+    ${pode?`<div style="margin-top:12px;">${fechada?`<button class="btn btn-outline" onclick="fecharReconc('${key}',false)">Reabrir</button>`:`<button class="btn btn-primary" ${ok?'':'disabled'} onclick="fecharReconc('${key}',true)">Fechar reconciliação</button>`}</div>`:''}
+  </div>`;
+}
+async function toggleMarcaRec(key,id){
+  const rec = state.reconciliacoes.find(r=>r.id===key)||{};
+  const set = new Set(rec.marcados||[]); if(set.has(id)) set.delete(id); else set.add(id);
+  await db.collection('reconciliacoes').doc(key).set({marcados:[...set],actualizadoEm:new Date().toISOString()},{merge:true});
+}
+async function guardarSaldoExtracto(key,v){
+  if(v==='') return;
+  await db.collection('reconciliacoes').doc(key).set({saldoExtracto:r2(v),actualizadoEm:new Date().toISOString()},{merge:true});
+}
+async function fecharReconc(key,fechar){
+  await db.collection('reconciliacoes').doc(key).set({estado:fechar?'fechada':'aberta',fechadaEm:fechar?new Date().toISOString():'',fechadaPor:fechar?(state.nomeUtilizador||''):''},{merge:true});
+  toast(fechar?'Reconciliação fechada.':'Reconciliação reaberta.','ok');
+}
+function imprimirReconc(key){
+  const [ano,mm]=key.split('-'); const mes=Number(mm)-1;
+  const rec=state.reconciliacoes.find(r=>r.id===key)||{}; const marcados=new Set(rec.marcados||[]);
+  const ant=new Set(); state.reconciliacoes.filter(r=>r.id<key).forEach(r=>(r.marcados||[]).forEach(i=>ant.add(i)));
+  const nm = livroFiltrado(fimDoMes(ano,mes)).filter(x=>x.conta==='banco'&&!ant.has(x.id)&&!marcados.has(x.id));
+  const tE=nm.filter(x=>x.tipo==='entrada').reduce((s,x)=>s+x.valor,0), tS=nm.filter(x=>x.tipo==='saida').reduce((s,x)=>s+x.valor,0);
+  const ext=Number(rec.saldoExtracto||0), liv=saldosAte(fimDoMes(ano,mes)).banco;
+  const rows=[['Saldo do extracto bancário','',fmtMZN(ext)],['+ Depósitos em trânsito','',fmtMZN(tE)],['− Pagamentos em trânsito','',fmtMZN(tS)],
+    ['Saldo do extracto ajustado','',fmtMZN(ext+tE-tS)],['Saldo nos livros (banco)','',fmtMZN(liv)],['Diferença','',fmtMZN(ext+tE-tS-liv)]];
+  const det = nm.map(x=>[fmtDate(x.data), `${x.tipo==='entrada'?'Depósito':'Pagamento'} em trânsito — ${esc(x.descricao)}`, fmtMZN(x.valor)]);
+  imprimirFin('RECONCILIAÇÃO BANCÁRIA', `${MESES[mes]} de ${ano}`, ['Descrição','','Valor'], rows.concat([['<b>Itens em trânsito</b>','','']]).concat(det.map(d=>[d[1]+' ('+d[0]+')','',d[2]])));
+}
+
+/* ---- Balancete ---- */
+function dadosBalancete(ano,mes){
+  const ate = fimDoMes(ano,mes), c=cfgFin();
+  const L = livroFiltrado(ate), F = fundoMovFiltrado(ate);
+  const s = saldosAte(ate), fundo = saldoTotalFundos(ate);
+  const rec={}, des={};
+  L.filter(x=>!x.transf).forEach(x=>{ const o=x.tipo==='entrada'?rec:des; o[x.categoria||'Outras']=(o[x.categoria||'Outras']||0)+x.valor; });
+  F.filter(m=>m.tipo==='uso').forEach(m=>{ const k=(m.categoria||'Outras despesas')+' (fundo de maneio)'; des[k]=(des[k]||0)+Number(m.valor||0); });
+  const debitos=[['Caixa',s.caixa],['Banco',s.banco],['Fundo de maneio',fundo]];
+  Object.keys(des).sort().forEach(k=>debitos.push(['Despesas — '+k,r2(des[k])]));
+  const creditos=[['Saldos iniciais (caixa e banco)',r2(Number(c.saldoInicialCaixa||0)+Number(c.saldoInicialBanco||0))]];
+  Object.keys(rec).sort().forEach(k=>creditos.push(['Receitas — '+k,r2(rec[k])]));
+  const totD=r2(debitos.reduce((a,x)=>a+x[1],0)), totC=r2(creditos.reduce((a,x)=>a+x[1],0));
+  const receitas=r2(Object.values(rec).reduce((a,b)=>a+b,0)), despesas=r2(Object.values(des).reduce((a,b)=>a+b,0));
+  return {debitos,creditos,totD,totC,receitas,despesas,ate};
+}
+function renderFinBalancete(){
+  const {ano,mes:m0}=parMesAno(); const mes=m0==='todos'?new Date().getMonth():m0;
+  const b=dadosBalancete(ano,mes), equil=Math.abs(b.totD-b.totC)<0.01;
+  const lin=(arr)=>arr.map(([n,v])=>`<tr><td>${esc(n)}</td><td style="text-align:right">${fmtMZN(v)}</td></tr>`).join('');
+  return `<div class="card"><div class="card-head"><h3>Balancete acumulado até ${MESES[mes]} de ${ano}</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">${selMesAno('financeiro',{},mes,ano,false)}
+    <button class="btn btn-outline btn-sm" onclick="imprimirBalancete(${ano},${mes})">🖨️ Imprimir</button>
+    <button class="btn btn-outline btn-sm" onclick="exportarBalancete(${ano},${mes})">⬇️ Excel (CSV)</button></div></div>
+    <div class="grid-cols cols-2">
+      <div><h4 style="margin-bottom:6px;">Débito (aplicações)</h4><div class="table-wrap"><table><tbody>${lin(b.debitos)}<tr><td><b>Total débito</b></td><td style="text-align:right"><b>${fmtMZN(b.totD)}</b></td></tr></tbody></table></div></div>
+      <div><h4 style="margin-bottom:6px;">Crédito (origens)</h4><div class="table-wrap"><table><tbody>${lin(b.creditos)}<tr><td><b>Total crédito</b></td><td style="text-align:right"><b>${fmtMZN(b.totC)}</b></td></tr></tbody></table></div></div>
+    </div>
+    <p style="margin-top:12px;">${equil?'<span class="badge badge-ok">✔ Balancete equilibrado</span>':'<span class="badge badge-danger">Balancete desequilibrado</span> — verifique a data de início da escrituração e os saldos iniciais.'}
+      · Receitas: <b>${fmtMZN(b.receitas)}</b> · Despesas: <b>${fmtMZN(b.despesas)}</b> · Resultado: <b style="color:${b.receitas-b.despesas<0?'var(--danger)':'var(--ok)'}">${fmtMZN(b.receitas-b.despesas)}</b></p>
+  </div>`;
+}
+function imprimirBalancete(ano,mes){
+  const b=dadosBalancete(ano,mes); const n=Math.max(b.debitos.length,b.creditos.length); const rows=[];
+  for(let i=0;i<n;i++){ const d=b.debitos[i]||['','']; const c=b.creditos[i]||['',''];
+    rows.push([esc(d[0]), d[0]?fmtMZN(d[1]):'', esc(c[0]), c[0]?fmtMZN(c[1]):'']); }
+  rows.push(['<b>TOTAL</b>',`<b>${fmtMZN(b.totD)}</b>`,'<b>TOTAL</b>',`<b>${fmtMZN(b.totC)}</b>`]);
+  imprimirFin('BALANCETE', `Acumulado até ${MESES[mes]} de ${ano}`, ['Débito','Valor (MT)','Crédito','Valor (MT)'], rows,
+    `<p style="font-family:Arial;font-size:12.5px;">Receitas: ${fmtMZN(b.receitas)} · Despesas: ${fmtMZN(b.despesas)} · Resultado: ${fmtMZN(b.receitas-b.despesas)}</p>`);
+}
+function exportarBalancete(ano,mes){
+  const b=dadosBalancete(ano,mes);
+  const rows=[['BALANCETE até '+MESES[mes]+' '+ano],['Conta','Débito','Crédito']];
+  b.debitos.forEach(([n,v])=>rows.push([n,v,''])); b.creditos.forEach(([n,v])=>rows.push([n,'',v])); rows.push(['TOTAL',b.totD,b.totC]);
+  exportarCsvFin('Balancete_'+ano+'_'+pad2(mes+1), rows);
+}
+
+/* ---- IVA & INSS ---- */
+function pagamentoRegistado(ref){ return state.movimentos.find(m=>m.ref===ref); }
+function renderFinImpostos(){
+  const {ano,mes:m0}=parMesAno(); const mes=m0==='todos'?new Date().getMonth():m0;
+  const pode=canEditModule('diretor','financeiro'); const pref=`${ano}-${pad2(mes+1)}`;
+  const taxa=Number(cfgFin().ivaTaxa||16), prefixo=pref;
+  // IVA
+  const L=livroFiltrado().filter(x=>x.data.slice(0,7)===prefixo && !x.transf && x.iva>0);
+  const FU=fundoMovFiltrado().filter(m=>m.data.slice(0,7)===prefixo && m.tipo==='uso' && Number(m.ivaValor)>0);
+  const liq=r2(L.filter(x=>x.tipo==='entrada').reduce((s,x)=>s+x.iva,0));
+  const ded=r2(L.filter(x=>x.tipo==='saida').reduce((s,x)=>s+x.iva,0)+FU.reduce((s,m)=>s+Number(m.ivaValor),0));
+  const apurado=r2(liq-ded), pagoIva=pagamentoRegistado('iva:'+pref);
+  const linhasIva=[...L.map(x=>`<tr><td>${fmtDate(x.data)}</td><td>${esc(x.descricao)}</td><td>${x.tipo==='entrada'?'Liquidado':'Dedutível'}</td><td>${fmtMZN(x.valor)}</td><td>${fmtMZN(x.iva)}</td></tr>`),
+    ...FU.map(m=>`<tr><td>${fmtDate(m.data)}</td><td>${esc(m.justificativo)} <span class="faint">(fundo de maneio)</span></td><td>Dedutível</td><td>${fmtMZN(m.valor)}</td><td>${fmtMZN(m.ivaValor)}</td></tr>`)].join('');
+  // INSS / IRPS / salários
+  const fol=state.folhas.filter(f=>Number(f.mes)===mes && Number(f.ano)===ano);
+  const base=r2(fol.reduce((s,f)=>s+Number(f.salarioBase||0),0)), inssT=r2(fol.reduce((s,f)=>s+Number(f.inss||0),0)), inssP=r2(fol.reduce((s,f)=>s+Number(f.inssPatronal||0),0));
+  const irps=r2(fol.reduce((s,f)=>s+Number(f.irps||0),0)), liquido=r2(fol.reduce((s,f)=>s+Number(f.liquido||0),0));
+  const pInss=pagamentoRegistado('inss:'+pref), pIrps=pagamentoRegistado('irps:'+pref), pSal=pagamentoRegistado('sal:'+pref);
+  const bt=(ref,pago,txt,cat,desc,val)=> pago? `<span class="badge badge-ok">Pago em ${fmtDate(pago.data)} (${esc(contaNome(pago.conta))})</span> ${pode?`<button class="btn btn-outline btn-sm" onclick="removerMovimento('${pago.id}')">Anular</button>`:''}`
+    : (pode&&val>0?`<button class="btn btn-primary btn-sm" onclick="editPagamentoFiscal('${ref}','${cat}','${desc}',${val})">${txt}</button>`:'<span class="faint">—</span>');
+  return `<div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;"><b>Período:</b> ${selMesAno('financeiro',{},mes,ano,false)}</div>
+  <div class="card" style="margin-bottom:16px;"><div class="card-head"><h3>Apuramento do IVA — ${MESES[mes]} de ${ano}</h3>
+    <button class="btn btn-outline btn-sm" onclick="imprimirIva(${ano},${mes})">🖨️ Imprimir</button></div>
+    <div class="grid-cols cols-3" style="margin-bottom:10px;">
+      <div class="kpi"><div class="lbl">IVA liquidado (vendas)</div><div class="val">${fmtMZN(liq)}</div></div>
+      <div class="kpi"><div class="lbl">IVA dedutível (compras)</div><div class="val">${fmtMZN(ded)}</div></div>
+      <div class="kpi"><div class="lbl">${apurado>=0?'IVA a pagar':'Crédito a reportar'}</div><div class="val" style="color:${apurado>0?'var(--danger)':'var(--ok)'}">${fmtMZN(Math.abs(apurado))}</div></div></div>
+    <p class="faint" style="margin-bottom:8px;">Taxa ${taxa}% (ajustável em Caixa & Banco → Saldos iniciais). Mensalidades e matrículas são tratadas como isentas; lance em <b>Caixa & Banco</b> as vendas tributáveis (fardas, material, cantina) e as despesas com IVA, indicando a taxa. O IVA considera-se incluído no valor.</p>
+    ${tableShell(["Data","Descrição","Natureza","Valor c/ IVA","IVA"], linhasIva, {emptyMsg:'Sem operações com IVA neste mês.'})}
+    <div style="margin-top:10px;">${apurado>0?bt('iva:'+pref,pagoIva,'Registar pagamento do IVA','IVA','IVA de '+MESES[mes]+'/'+ano,apurado):''}</div></div>
+  <div class="card"><div class="card-head"><h3>INSS, IRPS e salários — ${MESES[mes]} de ${ano}</h3>
+    <button class="btn btn-outline btn-sm" onclick="imprimirInss(${ano},${mes})">🖨️ Imprimir</button></div>
+    ${!fol.length?`<p class="faint">A folha de salário de ${MESES[mes]}/${ano} ainda não foi processada (Folha de Salário → Processar e Gravar).</p>`:`
+    <div class="table-wrap"><table><tbody>
+      <tr><td>Funcionários na folha</td><td style="text-align:right">${fol.length}</td><td></td></tr>
+      <tr><td>Remuneração base total</td><td style="text-align:right">${fmtMZN(base)}</td><td></td></tr>
+      <tr><td>INSS — trabalhador (${((state.legal?.inssEmpregado||0.03)*100).toFixed(0)}%)</td><td style="text-align:right">${fmtMZN(inssT)}</td><td></td></tr>
+      <tr><td>INSS — entidade patronal (${((state.legal?.inssEntidade||0.04)*100).toFixed(0)}%)</td><td style="text-align:right">${fmtMZN(inssP)}</td><td></td></tr>
+      <tr><td><b>Total a entregar ao INSS</b></td><td style="text-align:right"><b>${fmtMZN(inssT+inssP)}</b></td><td>${bt('inss:'+pref,pInss,'Registar pagamento ao INSS','INSS','INSS de '+MESES[mes]+'/'+ano,r2(inssT+inssP))}</td></tr>
+      <tr><td><b>IRPS retido (a entregar à AT)</b></td><td style="text-align:right"><b>${fmtMZN(irps)}</b></td><td>${bt('irps:'+pref,pIrps,'Registar entrega do IRPS','IRPS (retenção)','IRPS de '+MESES[mes]+'/'+ano,irps)}</td></tr>
+      <tr><td><b>Salários líquidos a pagar</b></td><td style="text-align:right"><b>${fmtMZN(liquido)}</b></td><td>${bt('sal:'+pref,pSal,'Registar pagamento dos salários','Salários','Salários de '+MESES[mes]+'/'+ano,liquido)}</td></tr>
+    </tbody></table></div>`}</div>`;
+}
+function editPagamentoFiscal(ref,categoria,descricao,valor){
+  openFormModal({
+    title:'Registar pagamento — '+descricao,
+    fields:[
+      {key:'valor',label:'Valor (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'data',label:'Data do pagamento',type:'date',required:true,half:true},
+      {key:'conta',label:'Pago a partir de',type:'select',required:true,options:[['banco','Banco'],['caixa','Caixa']]},
+      {key:'documento',label:'N.º do comprovativo / guia'}
+    ],
+    initial:{valor,data:todayISO(),conta:'banco'},
+    onSubmit: async(d)=>{
+      const v=r2(d.valor); const s=saldosAte();
+      if(v>s[d.conta]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(d.conta).toLowerCase()}: ${fmtMZN(s[d.conta])}.`);
+      await db.collection('movimentos').add({data:d.data,conta:d.conta,tipo:'saida',categoria,descricao,valor:v,ivaValor:0,documento:d.documento||'',ref,criadoPor:state.nomeUtilizador||'',criadoEm:new Date().toISOString()});
+      toast('Pagamento registado no livro.','ok');
+    }
+  });
+}
+function imprimirIva(ano,mes){
+  const pref=`${ano}-${pad2(mes+1)}`;
+  const L=livroFiltrado().filter(x=>x.data.slice(0,7)===pref && !x.transf && x.iva>0);
+  const FU=fundoMovFiltrado().filter(m=>m.data.slice(0,7)===pref && m.tipo==='uso' && Number(m.ivaValor)>0);
+  const liq=L.filter(x=>x.tipo==='entrada').reduce((s,x)=>s+x.iva,0), ded=L.filter(x=>x.tipo==='saida').reduce((s,x)=>s+x.iva,0)+FU.reduce((s,m)=>s+Number(m.ivaValor),0);
+  const rows=[...L.map(x=>[fmtDate(x.data),esc(x.descricao),x.tipo==='entrada'?'Liquidado':'Dedutível',fmtMZN(x.valor),fmtMZN(x.iva)]),
+    ...FU.map(m=>[fmtDate(m.data),esc(m.justificativo),'Dedutível (fundo)',fmtMZN(m.valor),fmtMZN(m.ivaValor)]),
+    ['<b>IVA liquidado</b>','','','',fmtMZN(liq)],['<b>IVA dedutível</b>','','','',fmtMZN(ded)],[`<b>${liq-ded>=0?'IVA a pagar':'Crédito a reportar'}</b>`,'','','',`<b>${fmtMZN(Math.abs(liq-ded))}</b>`]];
+  imprimirFin('APURAMENTO DO IVA',`${MESES[mes]} de ${ano}`,['Data','Descrição','Natureza','Valor c/ IVA','IVA'],rows);
+}
+function imprimirInss(ano,mes){
+  const fol=state.folhas.filter(f=>Number(f.mes)===mes&&Number(f.ano)===ano);
+  const rows=fol.map(f=>{ const fu=state.funcionarios.find(x=>x.id===f.funcionarioId);
+    return [esc(fu?fu.nome:''),fmtMZN(f.salarioBase),fmtMZN(f.inss),fmtMZN(f.inssPatronal),fmtMZN(f.irps),fmtMZN(f.liquido)]; });
+  const sum=k=>fol.reduce((s,f)=>s+Number(f[k]||0),0);
+  rows.push(['<b>TOTAL</b>',`<b>${fmtMZN(sum('salarioBase'))}</b>`,`<b>${fmtMZN(sum('inss'))}</b>`,`<b>${fmtMZN(sum('inssPatronal'))}</b>`,`<b>${fmtMZN(sum('irps'))}</b>`,`<b>${fmtMZN(sum('liquido'))}</b>`]);
+  imprimirFin('APURAMENTO DE INSS E IRPS',`${MESES[mes]} de ${ano} · Total INSS a entregar: ${fmtMZN(sum('inss')+sum('inssPatronal'))}`,['Funcionário','Salário base','INSS trab.','INSS patronal','IRPS','Líquido'],rows);
+}
+
 function renderDespesas(){
   const lista = state.despesas.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||''));
   const total = lista.filter(d=>d.estado==='pago').reduce((s,d)=>s+Number(d.valor||0),0);
@@ -2979,12 +3348,974 @@ function editDespesa(){
       {key:'valor',label:'Valor (MT)',type:'number',required:true,half:true},
       {key:'formaPagamento',label:'Forma de Pagamento',type:'select',options:FORMAS_PAGAMENTO,half:true},
       {key:'data',label:'Data',type:'date',required:true,half:true},
-      {key:'estado',label:'Estado',type:'select',options:[['pago','Paga'],['pendente','Pendente']]}
+      {key:'ivaTaxa',label:'IVA',type:'select',half:true,options:opcoesIva()},
+      {key:'estado',label:'Estado',type:'select',half:true,options:[['pago','Paga'],['pendente','Pendente']]}
     ],
-    initial:{data:todayISO()},
-    onSubmit: async(data)=>{ await db.collection('despesas').add({...data,criadoEm:new Date().toISOString()}); toast("Despesa registada.","ok"); }
+    initial:{data:todayISO(),ivaTaxa:'0',estado:'pago',formaPagamento:'Numerário'},
+    onSubmit: async(data)=>{
+      const valor=Number(data.valor||0);
+      if(data.estado==='pago' && contaDaForma(data.formaPagamento)==='caixa'){ const sc=saldosAte(); if(valor>sc.caixa+0.004) throw new Error('Saldo insuficiente em caixa: '+fmtMZN(sc.caixa)+'. Use outra forma de pagamento ou registe antes um levantamento.'); }
+      if(data.estado==='pago' && contaDaForma(data.formaPagamento)==='banco'){ const sb=saldosAte(); if(valor>sb.banco+0.004) throw new Error('Saldo insuficiente no banco: '+fmtMZN(sb.banco)+'.'); }
+      await db.collection('despesas').add({...data,ivaTaxa:Number(data.ivaTaxa||0),criadoEm:new Date().toISOString()}); toast("Despesa registada.","ok"); }
   });
 }
+
+/* =================================================================
+   22. DOCUMENTOS — imprimir · PDF · Excel (listas, mapas e documentos)
+================================================================== */
+let docInfoAtual = null;   // um ecrã pode definir {titulo, sub} para os documentos exportados
+function limparTxt(s){ return String(s===undefined||s===null?'':s).replace(/[   ]/g,' ').replace(/\s+/g,' ').trim(); }
+function celulaTxt(td){
+  const i = td.querySelector('input,select,textarea');
+  if(i){
+    if(i.type==='checkbox') return i.checked?'Sim':'Não';
+    if(i.tagName==='SELECT') return limparTxt((i.options[i.selectedIndex]||{}).text||'');
+    return limparTxt(i.value);
+  }
+  return limparTxt(td.innerText);
+}
+function tabelasDaPagina(){
+  const mc = document.getElementById('main-content'); const out=[]; const usados={};
+  const titTop = limparTxt((document.getElementById('topbar-title')||{}).textContent||'');
+  mc.querySelectorAll('table').forEach(t=>{
+    if(t.closest('.no-export')) return;
+    const ths = [...t.querySelectorAll('thead th')];
+    let cols = ths.map(th=>limparTxt(th.innerText));
+    let trs = [...t.querySelectorAll('tbody tr')];
+    if(!ths.length){
+      const f = t.querySelector('tr');
+      if(f && f.querySelector('th') && !f.querySelector('td')){ cols=[...f.children].map(c=>limparTxt(c.innerText)); trs=[...t.querySelectorAll('tr')].slice(1); }
+      else trs=[...t.querySelectorAll('tr')];
+    }
+    const manter = cols.map(c=>!/^(ac[cç][õo]es|ac[cç][ãa]o|✔)$/i.test(c));
+    const rows = trs.map(tr=>{ const r=[...tr.children].map(td=>celulaTxt(td)); return cols.length? r.filter((_,i)=>manter[i]!==false) : r; }).filter(r=>r.some(x=>x!==''));
+    if(!rows.length) return;
+    const card = t.closest('.card'); const wrapDiv = t.closest('.table-wrap');
+    const prev = wrapDiv && wrapDiv.parentElement && wrapDiv.previousElementSibling;
+    let titulo = limparTxt((prev && /^H[2-4]$/.test(prev.tagName)? prev.innerText : '') || (card && card.querySelector('.card-head h3') ? card.querySelector('.card-head h3').innerText : '') || titTop);
+    usados[titulo]=(usados[titulo]||0)+1; if(usados[titulo]>1) titulo += ' ('+usados[titulo]+')';
+    out.push({titulo, cols:cols.filter((_,i)=>manter[i]!==false), rows});
+  });
+  return out;
+}
+function specDaPagina(){
+  const mc = document.getElementById('main-content'); const aba = mc.querySelector('.tabs .tab.active');
+  const base = {
+    titulo: limparTxt((document.getElementById('topbar-title')||{}).textContent||'Documento'),
+    sub: (aba? limparTxt(aba.innerText).replace(/🔴/g,'').trim()+' · ' : '')+'Emitido em '+fmtDate(todayISO())
+  };
+  return {...base, ...(docInfoAtual||{}), tabelas:tabelasDaPagina()};
+}
+const ehMoeda = c=>/\d/.test(c) && (/ MT$/.test(c) || /^-?\d{1,3}( \d{3})*,\d{2}$/.test(c));
+function htmlSpec(spec){
+  const largo = spec.tabelas.some(t=>t.cols.length>7 || (t.rows[0]&&t.rows[0].length>7));
+  const info = (spec.info&&spec.info.length)? `<table class="slip-table" style="margin-top:0;">${spec.info.map(([k,v])=>`<tr><td style="width:28%;background:#f4f6f8;"><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>`:'';
+  const tabs = spec.tabelas.map(t=>`${t.titulo?`<h3 style="font:700 13px Arial,sans-serif;margin:14px 0 4px;">${esc(t.titulo)}</h3>`:''}<table class="slip-table">${t.cols.length?`<tr>${t.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`:''}${t.rows.map(r=>`<tr>${r.map(c=>`<td${ehMoeda(c)?' style="text-align:right;white-space:nowrap;"':''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`).join('');
+  const ass = (spec.assinaturas&&spec.assinaturas.length)? `<div class="sign-row" style="gap:24px;">${spec.assinaturas.map(a=>`<div class="sign-block" style="width:auto;flex:1;">${esc(a.label)}${a.nome?`<div style="font-size:11px;margin-top:4px;">${esc(a.nome)}</div>`:''}${a.data?`<div style="font-size:10.5px;color:#555;">${esc(a.data)}</div>`:''}</div>`).join('')}</div>`:'';
+  return `${largo?'<style>@page{size:A4 landscape;margin:10mm}</style>':''}<div class="print-doc" id="print-area" style="max-width:100%;padding:0;">${docHeader(esc(spec.titulo),esc(spec.sub||''))}${info}${tabs}${ass}<p style="font:10px Arial,sans-serif;color:#666;margin-top:14px;">${esc(spec.rodape||('Documento processado por computador · '+(state.school&&state.school.nome||'')))}</p></div>`;
+}
+function imprimirSpec(spec){ printHtml(htmlSpec(spec)); }
+function nomeFicheiro(spec){ return (spec.titulo||'documento').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,50)+'_'+todayISO(); }
+function carregarScriptUrl(url){
+  return new Promise((ok,err)=>{ const s=document.createElement('script'); s.src=url; s.onload=ok; s.onerror=()=>err(new Error('Sem ligação: '+url)); document.head.appendChild(s); });
+}
+async function carregarPDF(){
+  if(!(window.jspdf&&window.jspdf.jsPDF)) await carregarScriptUrl('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if(!(window.jspdf.jsPDF.API&&window.jspdf.jsPDF.API.autoTable)) await carregarScriptUrl('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  return window.jspdf.jsPDF;
+}
+const pdfTxt = s=>limparTxt(s).replace(/[–—]/g,'-').replace(/→/g,'->').replace(/[✔☒☐✓]/g,'').replace(/[^\x00-\xFF]/g,'');
+async function pdfSpec(spec){
+  let jsPDF;
+  try{ jsPDF = await carregarPDF(); }
+  catch(e){ toast('Módulo PDF indisponível (sem Internet). Abra o diálogo de impressão e escolha "Guardar como PDF".','err'); imprimirSpec(spec); return; }
+  const largo = spec.tabelas.some(t=>t.cols.length>7 || (t.rows[0]&&t.rows[0].length>7));
+  const doc = new jsPDF({orientation:largo?'landscape':'portrait',unit:'pt',format:'a4'});
+  let y=40; doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text(pdfTxt((state.school&&state.school.nome)||'Colégio Mentes Brilhantes'),40,y); y+=17;
+  doc.setFontSize(11); doc.text(pdfTxt(spec.titulo),40,y); y+=13;
+  doc.setFont('helvetica','normal'); doc.setFontSize(9); if(spec.sub){ doc.text(pdfTxt(spec.sub),40,y); y+=12; }
+  const mg = {left:40,right:40};
+  if(spec.info&&spec.info.length){
+    doc.autoTable({startY:y+4,body:spec.info.map(([k,v])=>[pdfTxt(k),pdfTxt(v)]),theme:'grid',styles:{fontSize:8.5,cellPadding:3},columnStyles:{0:{fontStyle:'bold',cellWidth:120,fillColor:[244,246,248]}},margin:mg});
+    y = doc.lastAutoTable.finalY;
+  }
+  spec.tabelas.forEach(t=>{
+    if(t.titulo){ y+=16; doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text(pdfTxt(t.titulo),40,y); y-=6; }
+    doc.autoTable({startY:y+8, head:t.cols.length?[t.cols.map(pdfTxt)]:undefined, body:t.rows.map(r=>r.map(pdfTxt)),
+      styles:{fontSize:8,cellPadding:3,overflow:'linebreak'}, headStyles:{fillColor:[27,94,32],textColor:255}, margin:mg,
+      didParseCell:(d)=>{ if(d.section==='body' && ehMoeda(String(d.cell.raw||''))) d.cell.styles.halign='right'; }});
+    y = doc.lastAutoTable.finalY;
+  });
+  if(spec.assinaturas&&spec.assinaturas.length){
+    const H=doc.internal.pageSize.getHeight(), W=doc.internal.pageSize.getWidth();
+    if(y>H-110){ doc.addPage(); y=60; }
+    y+=60; const n=spec.assinaturas.length, w=(W-80)/n; doc.setFont('helvetica','normal'); doc.setFontSize(9);
+    spec.assinaturas.forEach((a,i)=>{ const x=40+i*w; doc.line(x+8,y,x+w-8,y); doc.text(pdfTxt(a.label),x+w/2,y+12,{align:'center'});
+      if(a.nome) doc.text(pdfTxt(a.nome),x+w/2,y+24,{align:'center'}); if(a.data) doc.text(pdfTxt(a.data),x+w/2,y+35,{align:'center'}); });
+  }
+  const pages = doc.internal.getNumberOfPages();
+  for(let i=1;i<=pages;i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Página ${i}/${pages} · Documento processado por computador`,40,doc.internal.pageSize.getHeight()-20); }
+  doc.save(nomeFicheiro(spec)+'.pdf');
+}
+function valorExcel(c){
+  c = String(c);
+  if(ehMoeda(c)){ const n=Number(c.replace(/ MT$/,'').replace(/ /g,'').replace(',','.')); if(!isNaN(n)) return n; }
+  return c;
+}
+async function excelSpec(spec){
+  const nome = nomeFicheiro(spec);
+  try{
+    const X = await carregarSheetJS(); const wb = X.utils.book_new(); const usados=new Set();
+    spec.tabelas.forEach((t,i)=>{
+      const aoa=[[(state.school&&state.school.nome)||''],[spec.titulo],[spec.sub||''],[]];
+      (spec.info||[]).forEach(r=>aoa.push(r)); if(spec.info&&spec.info.length) aoa.push([]);
+      if(t.cols.length) aoa.push(t.cols); t.rows.forEach(r=>aoa.push(r.map(valorExcel)));
+      const ws = X.utils.aoa_to_sheet(aoa);
+      const n = Math.max(t.cols.length, ...(t.rows.map(r=>r.length)));
+      ws['!cols'] = Array.from({length:n},(_,c)=>({wch:Math.min(45,Math.max(10,...t.rows.slice(0,200).map(r=>String(r[c]||'').length), String(t.cols[c]||'').length))}));
+      let nm = (t.titulo||('Folha '+(i+1))).replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,28).trim()||('Folha '+(i+1)); let k=2, base=nm;
+      while(usados.has(nm)) nm = base.slice(0,26)+' '+(k++); usados.add(nm);
+      X.utils.book_append_sheet(wb, ws, nm);
+    });
+    X.writeFile(wb, nome+'.xlsx');
+  }catch(e){
+    const aoa=[[spec.titulo],[spec.sub||''],[]];
+    spec.tabelas.forEach(t=>{ if(t.titulo) aoa.push([t.titulo]); if(t.cols.length) aoa.push(t.cols); t.rows.forEach(r=>aoa.push(r)); aoa.push([]); });
+    baixarFicheiro(new Blob(['﻿'+aoaParaCsv(aoa)],{type:'text/csv;charset=utf-8'}), nome+'.csv');
+    toast('Módulo Excel indisponível (sem Internet): gerado um ficheiro CSV que abre no Excel.','ok');
+  }
+}
+function docImprimir(){ imprimirSpec(specDaPagina()); }
+function docPdf(){ pdfSpec(specDaPagina()); }
+function docExcel(){ excelSpec(specDaPagina()); }
+function atualizarBarraDoc(){
+  const el = document.getElementById('doc-actions'); if(!el) return;
+  const mc = document.getElementById('main-content');
+  const tem = state.view!=='dashboard' && mc && mc.querySelector('table tbody tr');
+  const html = tem? `<button class="btn btn-outline btn-sm" onclick="docImprimir()">🖨️ Imprimir</button><button class="btn btn-outline btn-sm" onclick="docPdf()">📄 PDF</button><button class="btn btn-outline btn-sm" onclick="docExcel()">📊 Excel</button>` : '';
+  if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
+}
+// Botões Imprimir / PDF / Excel para um documento específico (requisição, venda, pauta…)
+function botoesDoc(fnSpec){
+  return `<button class="btn btn-outline btn-sm" onclick="imprimirSpec(${fnSpec})">🖨️ Imprimir</button>
+          <button class="btn btn-outline btn-sm" onclick="pdfSpec(${fnSpec})">📄 PDF</button>
+          <button class="btn btn-outline btn-sm" onclick="excelSpec(${fnSpec})">📊 Excel</button>`;
+}
+
+/* =================================================================
+   23. CONTADORES SEQUENCIAIS (requisições, facturas, activos)
+================================================================== */
+async function proximoNumero(chave, prefixo, pad){
+  const ref = db.collection('config').doc('contadores');
+  const n = await db.runTransaction(async tx=>{
+    const d = await tx.get(ref);
+    const novo = Number((d.exists && d.data()[chave]) || 0) + 1;
+    tx.set(ref, {[chave]:novo}, {merge:true});
+    return novo;
+  });
+  return {n, numero:`${prefixo}-${String(n).padStart(pad||4,'0')}`};
+}
+
+/* =================================================================
+   24. REQUISIÇÕES (ex-"Lista de Necessidades")
+   Elaborada → Verificada → Aprovada → Paga (gera a despesa)
+================================================================== */
+const DEPARTAMENTOS = ['Sector Pedagógico','Administração','Direção','Manutenção','Cozinha','Investimento','Higiene, Saúde e Limpeza'];
+const ESTADOS_REQ = {elaborada:['badge-gray','Elaborada'],verificada:['badge-info','Verificada'],aprovada:['badge-ok','Aprovada'],rejeitada:['badge-danger','Rejeitada'],paga:['badge-ok','Paga']};
+function totalReq(r){ return r2((r.itens||[]).reduce((s,i)=>s+Number(i.valor||0),0)); }
+function quando(iso){ return iso? fmtDate(String(iso).slice(0,10)) : ''; }
+function renderNecessidades(){
+  const pode = canEditModule('diretor','financeiro'), dir = canEditModule('diretor');
+  const fe = state.viewParams.festado||'', fd = state.viewParams.fdep||'';
+  const todas = state.requisicoes.slice().sort((a,b)=>Number(b.seq||0)-Number(a.seq||0));
+  const lista = todas.filter(r=>(!fe||r.estado===fe)&&(!fd||r.departamento===fd));
+  const cont = e=>todas.filter(r=>r.estado===e).length;
+  const rows = lista.map(r=>{
+    const b = ESTADOS_REQ[r.estado]||ESTADOS_REQ.elaborada;
+    const fluxo = `<div class="faint">Elab.: ${esc(r.elaboradoPor||'—')} ${quando(r.elaboradoEm)}</div>
+      ${r.verificadoPor?`<div class="faint">Verif.: ${esc(r.verificadoPor)} ${quando(r.verificadoEm)}</div>`:''}
+      ${r.aprovadoPor?`<div class="faint">Aprov.: ${esc(r.aprovadoPor)} ${quando(r.aprovadoEm)}</div>`:''}
+      ${r.estado==='rejeitada'?`<div class="faint" style="color:var(--danger)">Rejeitada por ${esc(r.rejeitadoPor||'')}: ${esc(r.motivoRejeicao||'')}</div>`:''}`;
+    return `<tr><td><b>${esc(r.numero)}</b><div class="faint">${fmtDate(r.data)}</div></td><td>${esc(r.departamento)}</td><td>${esc(r.requisitante||'—')}</td><td>${esc(r.fornecedor||'—')}</td>
+      <td>${(r.itens||[]).length}</td><td><b>${fmtMZN(totalReq(r))}</b></td><td><span class="badge ${b[0]}">${b[1]}</span></td><td>${fluxo}</td>
+      <td class="row-actions" style="white-space:nowrap;">
+        <button class="btn btn-outline btn-sm" onclick="verRequisicao('${r.id}')">Ver / Imprimir</button>
+        ${pode&&(r.estado==='elaborada'||r.estado==='rejeitada')?`<button class="btn btn-outline btn-sm" onclick="editRequisicao('${r.id}')">Editar</button>`:''}
+        ${pode&&r.estado==='elaborada'?`<button class="btn btn-primary btn-sm" onclick="verificarRequisicao('${r.id}')">Verificar</button>`:''}
+        ${dir&&r.estado==='verificada'?`<button class="btn btn-ok btn-sm" onclick="aprovarRequisicao('${r.id}')">Aprovar</button>`:''}
+        ${((pode&&r.estado==='elaborada')||(dir&&r.estado==='verificada'))?`<button class="btn btn-danger btn-sm" onclick="rejeitarRequisicao('${r.id}')">Rejeitar</button>`:''}
+        ${pode&&r.estado==='aprovada'?`<button class="btn btn-ok btn-sm" onclick="pagarRequisicao('${r.id}')">Pagar</button>`:''}
+        ${dir&&r.estado!=='paga'?`<button class="btn btn-danger btn-sm" onclick="deleteDoc('requisicoes','${r.id}','${esc(r.numero)}')">Remover</button>`:''}
+      </td></tr>`;
+  }).join('');
+  const sel = (id,val,opts,ph)=>`<select onchange="navigate('financeiro',{...state.viewParams,tab:'necessidades',${id}:this.value})" style="width:auto;"><option value="">${ph}</option>${opts.map(([v,l])=>`<option value="${esc(v)}" ${val===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<div class="grid-cols cols-4" style="margin-bottom:14px;">
+    <div class="kpi"><div class="lbl">Elaboradas</div><div class="val">${cont('elaborada')}</div><div class="sub">por verificar</div></div>
+    <div class="kpi"><div class="lbl">Verificadas</div><div class="val">${cont('verificada')}</div><div class="sub">por aprovar</div></div>
+    <div class="kpi"><div class="lbl">Aprovadas</div><div class="val">${cont('aprovada')}</div><div class="sub">por pagar</div></div>
+    <div class="kpi"><div class="lbl">Valor por pagar</div><div class="val">${fmtMZN(todas.filter(r=>r.estado==='aprovada').reduce((s,r)=>s+totalReq(r),0))}</div></div></div>
+  <div class="card"><div class="card-head"><h3>Requisições (${lista.length})</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">${sel('festado',fe,Object.entries(ESTADOS_REQ).map(([k,v])=>[k,v[1]]),'Todos os estados')}${sel('fdep',fd,DEPARTAMENTOS.map(d=>[d,d]),'Todos os departamentos')}
+    ${pode?`<button class="btn btn-primary btn-sm" onclick="editRequisicao()">+ Nova Requisição</button>`:''}</div></div>
+    <p class="faint" style="margin-bottom:8px;">Fluxo: quem elabora → quem verifica → quem aprova (Director) → pagamento (gera a despesa e sai do caixa/banco).</p>
+    ${tableShell(["Requisição","Departamento","Requisitante","Fornecedor","Itens","Total","Estado","Elaboração / Verificação / Aprovação","Acções"], rows, {emptyMsg:"Nenhuma requisição emitida."})}</div>`;
+}
+const reqLinhaHtml = it=>`<tr><td><input class="rq-desc" value="${esc(it.descricao||'')}" placeholder="Descrição do item" style="min-width:200px;"></td>
+  <td><input class="rq-qtd" type="number" min="0" step="0.01" value="${it.qtd===undefined?1:it.qtd}" oninput="reqRecalc()" style="width:80px;"></td>
+  <td><input class="rq-preco" type="number" min="0" step="0.01" value="${it.preco===undefined?0:it.preco}" oninput="reqRecalc()" style="width:110px;"></td>
+  <td class="rq-valor" style="white-space:nowrap;"><b></b></td>
+  <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove();reqRecalc()">✕</button></td></tr>`;
+function reqRecalc(){
+  let tot=0;
+  document.querySelectorAll('#req-itens tr').forEach(tr=>{
+    const v = r2(Number(tr.querySelector('.rq-qtd').value||0)*Number(tr.querySelector('.rq-preco').value||0)); tot+=v;
+    tr.querySelector('.rq-valor b').textContent = fmtMZN(v);
+  });
+  const t=document.getElementById('req-total'); if(t) t.textContent=fmtMZN(tot);
+}
+function reqAddLinha(){ document.getElementById('req-itens').insertAdjacentHTML('beforeend', reqLinhaHtml({})); reqRecalc(); }
+function editRequisicao(id){
+  const r = id? state.requisicoes.find(x=>x.id===id) : {};
+  const itens = (r.itens&&r.itens.length)? r.itens : [{descricao:'',qtd:1,preco:0}];
+  const nomes = state.funcionarios.filter(f=>f.estado!=='inativo').map(f=>f.nome).sort();
+  openModal(`<div class="modal-head"><h3>${id?'Editar requisição '+esc(r.numero):'Nova requisição'}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+  <div class="modal-body"><div id="req-form">
+    <div class="field-row"><div class="field"><label>Data *</label><input id="req-data" type="date" value="${esc(r.data||todayISO())}"></div>
+      <div class="field"><label>Departamento *</label><select id="req-dep"><option value="">— Seleccionar —</option>${DEPARTAMENTOS.map(d=>`<option ${r.departamento===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div></div>
+    <div class="field-row"><div class="field"><label>Pessoa que requisita *</label><input id="req-requisitante" list="req-nomes" value="${esc(r.requisitante||'')}"><datalist id="req-nomes">${nomes.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+      <div class="field"><label>Fornecedor</label><input id="req-fornecedor" value="${esc(r.fornecedor||'')}"></div></div>
+    <div class="field"><label>Justificação / observações</label><textarea id="req-obs" rows="2">${esc(r.observacoes||'')}</textarea></div>
+    <h4 style="margin:10px 0 6px;">Itens</h4>
+    <div class="table-wrap no-export"><table><thead><tr><th>Descrição</th><th>Quantidade</th><th>Preço unit. (MT)</th><th>Valor</th><th></th></tr></thead><tbody id="req-itens">${itens.map(reqLinhaHtml).join('')}</tbody></table></div>
+    <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="reqAddLinha()">+ Adicionar item</button>
+    <p style="text-align:right;margin-top:8px;font-size:15px;">Total: <b id="req-total"></b></p>
+  </div></div>
+  <div class="modal-foot"><button class="btn btn-outline" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="req-save" onclick="guardarRequisicao('${id||''}')">Guardar</button></div>`,{wide:true});
+  reqRecalc();
+}
+async function guardarRequisicao(id){
+  const g = i=>document.getElementById(i).value.trim();
+  const itens = [...document.querySelectorAll('#req-itens tr')].map(tr=>{
+    const qtd=Number(tr.querySelector('.rq-qtd').value||0), preco=Number(tr.querySelector('.rq-preco').value||0);
+    return {descricao:tr.querySelector('.rq-desc').value.trim(), qtd, preco, valor:r2(qtd*preco)};
+  }).filter(i=>i.descricao||i.valor);
+  if(!g('req-dep')||!g('req-requisitante')||!g('req-data')){ toast('Preencha a data, o departamento e a pessoa que requisita.','err'); return; }
+  if(!itens.length || itens.some(i=>!i.descricao||!(i.qtd>0))){ toast('Cada item precisa de descrição e quantidade maior que zero.','err'); return; }
+  const btn=document.getElementById('req-save'); btn.disabled=true;
+  try{
+    const base = {data:g('req-data'),departamento:g('req-dep'),requisitante:g('req-requisitante'),fornecedor:g('req-fornecedor'),observacoes:g('req-obs'),itens,total:itens.reduce((s,i)=>s+i.valor,0)};
+    if(id){
+      await db.collection('requisicoes').doc(id).update({...base,estado:'elaborada',rejeitadoPor:'',motivoRejeicao:'',verificadoPor:'',verificadoEm:'',aprovadoPor:'',aprovadoEm:''});
+      toast('Requisição actualizada.','ok');
+    }else{
+      const {n,numero} = await proximoNumero('requisicao','REQ',4);
+      await db.collection('requisicoes').add({...base,numero,seq:n,estado:'elaborada',elaboradoPor:state.nomeUtilizador||'',elaboradoEm:new Date().toISOString()});
+      toast(`Requisição ${numero} criada.`,'ok');
+    }
+    closeModal();
+  }catch(e){ toast('Erro: '+e.message,'err'); btn.disabled=false; }
+}
+function verificarRequisicao(id){
+  const r=state.requisicoes.find(x=>x.id===id);
+  confirmAction(`Confirmar que verificou a requisição ${r.numero} (itens, quantidades e preços)?`, async()=>{
+    await db.collection('requisicoes').doc(id).update({estado:'verificada',verificadoPor:state.nomeUtilizador||'',verificadoEm:new Date().toISOString()}); toast('Requisição verificada.','ok'); });
+}
+function aprovarRequisicao(id){
+  const r=state.requisicoes.find(x=>x.id===id);
+  confirmAction(`Aprovar a requisição ${r.numero} no valor de ${fmtMZN(totalReq(r))}?`, async()=>{
+    await db.collection('requisicoes').doc(id).update({estado:'aprovada',aprovadoPor:state.nomeUtilizador||'',aprovadoEm:new Date().toISOString()}); toast('Requisição aprovada.','ok'); });
+}
+function rejeitarRequisicao(id){
+  openFormModal({title:'Rejeitar requisição',fields:[{key:'motivo',label:'Motivo da rejeição',type:'textarea',required:true}],submitLabel:'Rejeitar',
+    onSubmit:async(d)=>{ await db.collection('requisicoes').doc(id).update({estado:'rejeitada',rejeitadoPor:state.nomeUtilizador||'',motivoRejeicao:d.motivo.trim(),rejeitadoEm:new Date().toISOString()}); toast('Requisição rejeitada.','ok'); }});
+}
+function pagarRequisicao(id){
+  const r=state.requisicoes.find(x=>x.id===id);
+  openFormModal({
+    title:`Pagar requisição ${r.numero}`,
+    fields:[
+      {key:'valor',label:'Valor pago (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'data',label:'Data do pagamento',type:'date',required:true,half:true},
+      {key:'formaPagamento',label:'Forma de pagamento',type:'select',required:true,half:true,options:FORMAS_PAGAMENTO},
+      {key:'ivaTaxa',label:'IVA',type:'select',half:true,options:opcoesIva()},
+      {key:'documento',label:'N.º da factura / recibo do fornecedor'}
+    ],
+    initial:{valor:totalReq(r),data:todayISO(),formaPagamento:'Numerário',ivaTaxa:'0'},
+    submitLabel:'Confirmar pagamento',
+    onSubmit:async(d)=>{
+      const valor=r2(d.valor); const conta=contaDaForma(d.formaPagamento); const s=saldosAte();
+      if(valor>s[conta]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(conta).toLowerCase()}: ${fmtMZN(s[conta])}.`);
+      const batch=db.batch(), dRef=db.collection('despesas').doc();
+      batch.set(dRef,{descricao:`Requisição ${r.numero}${r.fornecedor?' — '+r.fornecedor:''}`,categoria:r.departamento,valor,formaPagamento:d.formaPagamento,data:d.data,estado:'pago',
+        ivaTaxa:Number(d.ivaTaxa||0),documento:d.documento||'',requisicaoId:id,requisicaoNumero:r.numero,criadoEm:new Date().toISOString()});
+      batch.update(db.collection('requisicoes').doc(id),{estado:'paga',pagoEm:d.data,valorPago:valor,despesaId:dRef.id,pagoPor:state.nomeUtilizador||''});
+      await batch.commit(); toast('Requisição paga e despesa registada.','ok');
+    }
+  });
+}
+function specRequisicao(id){
+  const r=state.requisicoes.find(x=>x.id===id);
+  return {titulo:`REQUISIÇÃO N.º ${r.numero}`, sub:`Data: ${fmtDate(r.data)} · Estado: ${(ESTADOS_REQ[r.estado]||[0,r.estado])[1]}`,
+    info:[['Departamento',r.departamento],['Pessoa que requisita',r.requisitante||''],['Fornecedor',r.fornecedor||''],['Justificação',r.observacoes||'']],
+    tabelas:[{titulo:'Itens requisitados',cols:['N.º','Descrição','Quantidade','Preço unit.','Valor'],
+      rows:[...(r.itens||[]).map((i,k)=>[String(k+1),i.descricao,String(i.qtd),fmtMZN(i.preco),fmtMZN(i.valor)]),['','','','TOTAL',fmtMZN(totalReq(r))]]}],
+    assinaturas:[{label:'Elaborado por',nome:r.elaboradoPor||'',data:quando(r.elaboradoEm)},{label:'Verificado por',nome:r.verificadoPor||'',data:quando(r.verificadoEm)},{label:'Aprovado por',nome:r.aprovadoPor||'',data:quando(r.aprovadoEm)}]};
+}
+function verRequisicao(id){
+  const r=state.requisicoes.find(x=>x.id===id); if(!r) return;
+  const sp = specRequisicao(id);
+  openModal(`<div class="modal-head"><h3>Requisição ${esc(r.numero)}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div class="modal-body"><div class="kv-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:10px;">${sp.info.map(([k,v])=>`<div><span class="faint">${esc(k)}</span><div><b>${esc(v||'—')}</b></div></div>`).join('')}</div>
+      ${tableShell(sp.tabelas[0].cols, sp.tabelas[0].rows.map(rw=>`<tr>${rw.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join(''))}</div>
+    <div class="modal-foot">${botoesDoc(`specRequisicao('${id}')`)}<button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>`,{wide:true});
+}
+
+/* =================================================================
+   25. LISTAS / RELATÓRIOS
+================================================================== */
+const hojeISO = ()=>todayISO();
+const primeiroDiaMes = ()=>todayISO().slice(0,8)+'01';
+function idadeAnos(dn,ref){ const i=idadeEm(dn,ref); return i? i.anos : ''; }
+function contactoAluno(a){ return a.encarregadoContacto||a.paiContacto||a.maeContacto||''; }
+function nomeTurmaAluno(a){ const t=alunoTurma(a); return t? turmaLabel(t) : ''; }
+function folhaDoMes(mes,ano){
+  return state.funcionarios.filter(f=>f.estado!=='inativo').map(f=>{
+    const salva=state.folhas.find(x=>x.funcionarioId===f.id&&Number(x.mes)===mes&&Number(x.ano)===ano);
+    return {f, c:salva||calcFolhaFuncionario(f,mes,ano), gravada:!!salva};
+  });
+}
+const somaCol = (rows,i)=>fmtMZN(rows.reduce((s,r)=>s+Number(r[i]||0),0));
+const FILTRO = {
+  turma:{k:'turma',l:'Turma',tipo:'turma'},
+  mes:{k:'mes',l:'Mês',tipo:'mes'},
+  mesTodos:{k:'mes',l:'Mês',tipo:'mes',todos:true},
+  ano:{k:'ano',l:'Ano',tipo:'ano'},
+  de:{k:'de',l:'De',tipo:'data'}, ate:{k:'ate',l:'Até',tipo:'data'},
+};
+const RELATORIOS = [
+  {id:'devedores',nome:'Lista de Devedores (mensalidades em atraso)',grupo:'Financeiro',roles:['diretor','financeiro','secretaria'],
+    filtros:[FILTRO.turma,{k:'estado',l:'Mostrar',tipo:'sel',opts:[['atraso','Só em atraso'],['todas','Todas as pendentes']]}],
+    gerar:p=>{
+      const por={}; 
+      state.mensalidades.filter(m=>m.estado!=='pago'&&(valorComMulta(m)-Number(m.valorPago||0))>0.005&&(p.estado==='todas'||mensalidadeEmAtraso(m))).forEach(m=>{
+        const a=state.alunos.find(x=>x.id===m.alunoId); if(!a) return; if(p.turma&&a.turmaId!==p.turma) return;
+        const o=por[a.id]||(por[a.id]={a,meses:[],v:0}); o.meses.push(`${(MESES[Number(m.mes)]||'').slice(0,3)}/${m.ano}`); o.v+=valorComMulta(m)-Number(m.valorPago||0);
+      });
+      const rows=Object.values(por).sort((x,y)=>x.a.nome.localeCompare(y.a.nome)).map(o=>[o.a.nome,nomeTurmaAluno(o.a),o.a.encarregadoNome||'',contactoAluno(o.a),o.meses.join(', '),String(o.meses.length),fmtMZN(o.v)]);
+      rows.push(['TOTAL','','','','',String(rows.reduce((s,r)=>s+Number(r[5]),0)),fmtMZN(Object.values(por).reduce((s,o)=>s+o.v,0))]);
+      return {cols:['Aluno','Turma','Encarregado','Contacto','Meses em dívida','N.º meses','Valor em dívida (c/ multa)'],rows:rows.length>1?rows:[]};
+    }},
+  {id:'pagamentos',nome:'Lista de Pagamentos de Mensalidades',grupo:'Financeiro',roles:['diretor','financeiro','secretaria'],
+    filtros:[FILTRO.de,FILTRO.ate,FILTRO.turma],
+    gerar:p=>{
+      const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO();
+      const l=state.mensalidades.filter(m=>Number(m.valorPago||0)>0&&m.dataPagamento&&m.dataPagamento>=de&&m.dataPagamento<=ate).map(m=>({m,a:state.alunos.find(x=>x.id===m.alunoId)||{}})).filter(o=>!p.turma||o.a.turmaId===p.turma).sort((x,y)=>x.m.dataPagamento.localeCompare(y.m.dataPagamento));
+      const rows=l.map(o=>[fmtDate(o.m.dataPagamento),o.a.nome||'',nomeTurmaAluno(o.a),`${MESES[Number(o.m.mes)]||''}/${o.m.ano}`,o.m.formaPagamento||'',fmtMZN(o.m.valorPago)]);
+      if(rows.length) rows.push(['TOTAL','','','','',fmtMZN(l.reduce((s,o)=>s+Number(o.m.valorPago||0),0))]);
+      return {cols:['Data','Aluno','Turma','Referência','Forma de pagamento','Valor pago'],rows,sub:`${fmtDate(de)} a ${fmtDate(ate)}`};
+    }},
+  {id:'adiantamentos',nome:'Lista de Adiantamentos Salariais',grupo:'Recursos Humanos',roles:['diretor','rh','financeiro'],
+    filtros:[{k:'estado',l:'Estado',tipo:'sel',opts:[['','Todos'],['pendente','Pendentes'],['descontado','Descontados']]}],
+    gerar:p=>{
+      const l=state.adiantamentos.filter(a=>!p.estado||(p.estado==='descontado'?a.estado==='descontado':a.estado!=='descontado')).sort((x,y)=>(y.data||'').localeCompare(x.data||''));
+      const rows=l.map(a=>{const f=state.funcionarios.find(x=>x.id===a.funcionarioId)||{}; return [f.nome||'',f.funcao||'',fmtDate(a.data),a.motivo||'',`${MESES[a.mesDesconto]||''}/${a.anoDesconto||''}`,a.estado==='descontado'?'Descontado':'Pendente',fmtMZN(a.valor)];});
+      if(rows.length) rows.push(['TOTAL','','','','','',fmtMZN(l.reduce((s,a)=>s+Number(a.valor||0),0))]);
+      return {cols:['Funcionário','Função','Data','Motivo','Desconto em','Estado','Valor'],rows};
+    }},
+  {id:'extracto',nome:'Extracto de Banco / Caixa',grupo:'Financeiro',roles:['diretor','financeiro'],
+    filtros:[{k:'conta',l:'Conta',tipo:'sel',opts:[['banco','Banco'],['caixa','Caixa']]},FILTRO.de,FILTRO.ate],
+    gerar:p=>{
+      const conta=p.conta||'banco', de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO();
+      const dAnt=new Date(de+'T00:00:00'); dAnt.setDate(dAnt.getDate()-1); const ant=dAnt.toISOString().slice(0,10);
+      let run=saldosAte(ant)[conta]; const abertura=run; const rows=[['','Saldo anterior','','','',fmtMZN(run)]];
+      livroFiltrado(ate).filter(x=>x.conta===conta&&x.data>=de).forEach(x=>{ run+=x.tipo==='entrada'?x.valor:-x.valor;
+        rows.push([fmtDate(x.data),x.descricao,x.categoria+(x.transf?' (transf.)':''),x.tipo==='entrada'?fmtMZN(x.valor):'',x.tipo==='saida'?fmtMZN(x.valor):'',fmtMZN(run)]); });
+      rows.push(['','Saldo final','','','',fmtMZN(run)]);
+      return {cols:['Data','Descrição','Categoria','Entrada','Saída','Saldo'],rows,sub:`${conta==='banco'?'Banco':'Caixa'} · ${fmtDate(de)} a ${fmtDate(ate)}`};
+    }},
+  {id:'inss',nome:'Lista de INSS',grupo:'Recursos Humanos',roles:['diretor','rh','financeiro'],filtros:[FILTRO.mes,FILTRO.ano],
+    gerar:p=>{
+      const {mes,ano}=mesAnoRel(p); const l=folhaDoMes(mes,ano);
+      const rows=l.map(({f,c})=>[f.nome,f.numeroINSS||'',fmtMZN(c.salarioBruto!==undefined?c.salarioBruto:c.salarioBase),fmtMZN(c.inss),fmtMZN(c.inssPatronal),fmtMZN(Number(c.inss||0)+Number(c.inssPatronal||0))]);
+      if(rows.length) rows.push(['TOTAL','','',...[3,4,5].map(i=>fmtMZN(l.reduce((s,{c})=>s+(i===3?Number(c.inss||0):i===4?Number(c.inssPatronal||0):Number(c.inss||0)+Number(c.inssPatronal||0)),0)))]);
+      return {cols:['Funcionário','N.º INSS','Remuneração sujeita','INSS trabalhador','INSS patronal','Total a entregar'],rows,sub:`${MESES[mes]} de ${ano}${l.some(x=>x.gravada)?'':' · folha ainda não processada (simulação)'}`};
+    }},
+  {id:'irps',nome:'Lista de IRPS',grupo:'Recursos Humanos',roles:['diretor','rh','financeiro'],filtros:[FILTRO.mes,FILTRO.ano],
+    gerar:p=>{
+      const {mes,ano}=mesAnoRel(p); const l=folhaDoMes(mes,ano);
+      const rows=l.map(({f,c})=>[f.nome,f.nuit||'',fmtMZN(c.salarioBruto!==undefined?c.salarioBruto:c.salarioBase),fmtMZN(c.inss),fmtMZN(c.irps)]);
+      if(rows.length) rows.push(['TOTAL','','','',fmtMZN(l.reduce((s,{c})=>s+Number(c.irps||0),0))]);
+      return {cols:['Funcionário','NUIT','Remuneração sujeita','INSS trabalhador','IRPS retido'],rows,sub:`${MESES[mes]} de ${ano}${l.some(x=>x.gravada)?'':' · folha ainda não processada (simulação)'}`};
+    }},
+  {id:'recibos',nome:'Extracto de Recibos',grupo:'Financeiro',roles:['diretor','financeiro','secretaria'],filtros:[FILTRO.de,FILTRO.ate],
+    gerar:p=>{
+      const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO(); const L=[];
+      state.mensalidades.forEach(m=>{ if(Number(m.valorPago||0)>0&&m.dataPagamento>=de&&m.dataPagamento<=ate){ const a=state.alunos.find(x=>x.id===m.alunoId)||{}; L.push([m.dataPagamento,'Mensalidade',a.nome||'',`${MESES[Number(m.mes)]||''}/${m.ano}`,m.formaPagamento||'',Number(m.valorPago)]); }});
+      state.matriculas.forEach(m=>{ if(m.estado==='paga'&&m.dataMatricula>=de&&m.dataMatricula<=ate){ const a=state.alunos.find(x=>x.id===m.alunoId)||{}; L.push([m.dataMatricula,m.tipo==='renovacao'?'Renovação':'Matrícula',a.nome||'',`Ano lectivo ${m.anoLectivo||''}`,m.formaPagamento||'',Number(m.valorMatricula||0)]); }});
+      (state.vendas||[]).forEach(v=>{ const dp=v.dataPagamento||v.data; if(v.estado==='paga'&&dp>=de&&dp<=ate) L.push([dp,'Venda '+v.numero,v.clienteNome||'',(v.linhas||[]).map(l=>l.nome).join(', '),v.formaPagamento||'',Number(v.total||0)]); });
+      L.sort((a,b)=>a[0].localeCompare(b[0])); const rows=L.map(r=>[fmtDate(r[0]),r[1],r[2],r[3],r[4],fmtMZN(r[5])]);
+      if(rows.length) rows.push(['TOTAL','','','','',fmtMZN(L.reduce((s,r)=>s+r[5],0))]);
+      return {cols:['Data','Tipo','Aluno / Cliente','Referência','Forma de pagamento','Valor'],rows,sub:`${fmtDate(de)} a ${fmtDate(ate)}`};
+    }},
+  {id:'facturas',nome:'Extracto de Facturas Emitidas',grupo:'Financeiro',roles:['diretor','financeiro','secretaria'],
+    filtros:[FILTRO.de,FILTRO.ate,{k:'estado',l:'Estado',tipo:'sel',opts:[['','Todos'],['paga','Pagas'],['pendente','Por pagar'],['anulada','Anuladas']]}],
+    gerar:p=>{
+      const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO();
+      const l=state.vendas.filter(v=>v.data>=de&&v.data<=ate&&(!p.estado||v.estado===p.estado)).sort((a,b)=>Number(a.seq||0)-Number(b.seq||0));
+      const rows=l.map(v=>[v.numero,fmtDate(v.data),v.clienteNome||'',(v.linhas||[]).map(x=>`${x.qtd}× ${x.nome}`).join('; '),fmtMZN(v.ivaTotal||0),fmtMZN(v.total),v.estado==='paga'?'Paga':v.estado==='anulada'?'Anulada':'Por pagar']);
+      if(rows.length) rows.push(['TOTAL','','','',fmtMZN(l.filter(v=>v.estado!=='anulada').reduce((s,v)=>s+Number(v.ivaTotal||0),0)),fmtMZN(l.filter(v=>v.estado!=='anulada').reduce((s,v)=>s+Number(v.total||0),0)),'']);
+      return {cols:['N.º','Data','Cliente','Itens','IVA','Total','Estado'],rows,sub:`${fmtDate(de)} a ${fmtDate(ate)}`};
+    }},
+  {id:'requisicoes',nome:'Lista de Requisições Emitidas',grupo:'Financeiro',roles:['diretor','financeiro'],
+    filtros:[FILTRO.de,FILTRO.ate,{k:'estado',l:'Estado',tipo:'sel',opts:[['','Todos'],...Object.entries(ESTADOS_REQ).map(([k,v])=>[k,v[1]])]},{k:'dep',l:'Departamento',tipo:'sel',opts:[['','Todos'],...DEPARTAMENTOS.map(d=>[d,d])]}],
+    gerar:p=>{
+      const l=state.requisicoes.filter(r=>(!p.de||r.data>=p.de)&&(!p.ate||r.data<=p.ate)&&(!p.estado||r.estado===p.estado)&&(!p.dep||r.departamento===p.dep)).sort((a,b)=>Number(a.seq||0)-Number(b.seq||0));
+      const rows=l.map(r=>[r.numero,fmtDate(r.data),r.departamento,r.requisitante||'',r.fornecedor||'',(ESTADOS_REQ[r.estado]||[0,r.estado])[1],r.elaboradoPor||'',r.verificadoPor||'',r.aprovadoPor||'',fmtMZN(totalReq(r))]);
+      if(rows.length) rows.push(['TOTAL','','','','','','','','',fmtMZN(l.reduce((s,r)=>s+totalReq(r),0))]);
+      return {cols:['N.º','Data','Departamento','Requisitante','Fornecedor','Estado','Elaborou','Verificou','Aprovou','Total'],rows};
+    }},
+  {id:'aniversariantes',nome:'Lista de Aniversariantes',grupo:'Geral',roles:['diretor','rh','secretaria','pedagogico'],
+    filtros:[FILTRO.mesTodos,{k:'quem',l:'Quem',tipo:'sel',opts:[['todos','Alunos e trabalhadores'],['alunos','Alunos'],['staff','Trabalhadores']]}],
+    gerar:p=>{
+      const m = p.mes===undefined||p.mes===''?new Date().getMonth():(p.mes==='todos'?'todos':Number(p.mes)); const anoRef=new Date().getFullYear(); const L=[];
+      const add=(nome,tipo,dn,extra,cont)=>{ if(!dn) return; const mm=Number(dn.slice(5,7))-1; if(m!=='todos'&&mm!==m) return; L.push({mm,dd:Number(dn.slice(8,10)),r:[`${dn.slice(8,10)}/${dn.slice(5,7)}`,nome,tipo,fmtDate(dn),String(anoRef-Number(dn.slice(0,4))),extra,cont]}); };
+      if(p.quem!=='staff') state.alunos.filter(a=>a.estado!=='inativo').forEach(a=>add(a.nome,'Aluno',a.dataNascimento,nomeTurmaAluno(a),contactoAluno(a)));
+      if(p.quem!=='alunos') state.funcionarios.filter(f=>f.estado!=='inativo').forEach(f=>add(f.nome,'Trabalhador',f.dataNascimento,f.funcao||'',f.contacto||''));
+      L.sort((a,b)=>a.mm-b.mm||a.dd-b.dd||a.r[1].localeCompare(b.r[1]));
+      return {cols:['Dia/Mês','Nome','Tipo','Data de nascimento','Idade a completar','Turma / Função','Contacto'],rows:L.map(x=>x.r),sub:m==='todos'?'Todos os meses':MESES[m]};
+    }},
+  {id:'trabalhadores',nome:'Lista de Trabalhadores',grupo:'Recursos Humanos',roles:['diretor','rh','financeiro'],
+    filtros:[{k:'estado',l:'Mostrar',tipo:'sel',opts:[['ativo','Só activos'],['todos','Todos']]}],
+    gerar:p=>{
+      const l=state.funcionarios.filter(f=>p.estado==='todos'||f.estado!=='inativo').sort((a,b)=>(a.nome||'').localeCompare(b.nome||''));
+      const rows=l.map((f,i)=>[String(i+1),f.nome,f.funcao||'',f.dataAdmissao?fmtDate(f.dataAdmissao):'',f.contacto||'',f.numeroBI||'',f.nuit||'',f.numeroINSS||'',f.tipoContrato||'',fmtMZN(f.salarioBase),f.estado==='inativo'?'Inactivo':'Activo']);
+      return {cols:['N.º','Nome','Função','Admissão','Contacto','BI','NUIT','INSS','Contrato','Salário base','Estado'],rows,sub:`${l.length} trabalhador(es)`};
+    }},
+  {id:'contactos',nome:'Lista de Contactos',grupo:'Geral',roles:['diretor','rh','secretaria','pedagogico'],
+    filtros:[{k:'quem',l:'Contactos de',tipo:'sel',opts:[['enc','Encarregados de educação'],['staff','Trabalhadores']]},FILTRO.turma],
+    gerar:p=>{
+      if(p.quem==='staff'){ const l=state.funcionarios.filter(f=>f.estado!=='inativo').sort((a,b)=>a.nome.localeCompare(b.nome));
+        return {cols:['Nome','Função','Telefone','Email','Endereço'],rows:l.map(f=>[f.nome,f.funcao||'',f.contacto||'',f.email||'',f.endereco||''])}; }
+      const l=state.alunos.filter(a=>a.estado!=='inativo'&&(!p.turma||a.turmaId===p.turma)).sort((a,b)=>a.nome.localeCompare(b.nome));
+      return {cols:['Aluno','Turma','Encarregado','Parentesco','Contacto','Pai (contacto)','Mãe (contacto)','Emergência'],
+        rows:l.map(a=>[a.nome,nomeTurmaAluno(a),a.encarregadoNome||'',a.encarregadoParentesco||'',a.encarregadoContacto||'',[a.paiNome,a.paiContacto].filter(Boolean).join(' · '),[a.maeNome,a.maeContacto].filter(Boolean).join(' · '),[a.emergenciaNome,a.emergenciaTelefone].filter(Boolean).join(' · ')])};
+    }},
+  {id:'faltas',nome:'Lista de Faltas',grupo:'Geral',roles:['diretor','rh','pedagogico'],
+    filtros:[{k:'quem',l:'Faltas de',tipo:'sel',opts:[['staff','Trabalhadores'],['alunos','Alunos']]},FILTRO.de,FILTRO.ate,FILTRO.turma],
+    gerar:p=>{
+      const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO(); const nomeEst=e=>e==='justificada'?'Falta justificada':'Falta';
+      if(p.quem==='alunos'){
+        const l=state.presencasAlunos.filter(x=>(x.estado==='falta'||x.estado==='justificada')&&x.data>=de&&x.data<=ate&&(!p.turma||x.turmaId===p.turma)).sort((a,b)=>a.data.localeCompare(b.data));
+        return {cols:['Data','Aluno','Turma','Estado'],rows:l.map(x=>{const a=state.alunos.find(y=>y.id===x.alunoId)||{}; return [fmtDate(x.data),a.nome||'',nomeTurmaAluno(a),nomeEst(x.estado)];}),sub:`Alunos · ${fmtDate(de)} a ${fmtDate(ate)}`};
+      }
+      const l=state.assiduidade.filter(x=>(x.estado==='falta'||x.estado==='justificada')&&x.data>=de&&x.data<=ate).sort((a,b)=>a.data.localeCompare(b.data));
+      return {cols:['Data','Funcionário','Função','Estado'],rows:l.map(x=>{const f=state.funcionarios.find(y=>y.id===x.funcionarioId)||{}; return [fmtDate(x.data),f.nome||'',f.funcao||'',nomeEst(x.estado)];}),sub:`Trabalhadores · ${fmtDate(de)} a ${fmtDate(ate)}`};
+    }},
+  {id:'doentes',nome:'Lista de Doentes / Alunos com Cuidados de Saúde',grupo:'Académico',roles:['diretor','secretaria','pedagogico'],filtros:[FILTRO.turma],
+    gerar:p=>{
+      const l=state.alunos.filter(a=>a.estado!=='inativo'&&(!p.turma||a.turmaId===p.turma)&&(a.alergias==='sim'||a.alergiasQuais||a.observacoes||a.alimentosProibidos)).sort((a,b)=>a.nome.localeCompare(b.nome));
+      return {cols:['Aluno','Turma','Idade','Alergias / restrições','Condição de saúde','Alimentos proibidos','Contacto de emergência','Encarregado'],
+        rows:l.map(a=>[a.nome,nomeTurmaAluno(a),String(idadeAnos(a.dataNascimento)),a.alergias==='sim'?(a.alergiasQuais||'Sim'):'',a.observacoes||'',a.alimentosProibidos||'',[a.emergenciaNome,a.emergenciaTelefone].filter(Boolean).join(' · '),[a.encarregadoNome,a.encarregadoContacto].filter(Boolean).join(' · ')])};
+    }},
+  {id:'nominal',nome:'Lista Nominal de Alunos',grupo:'Académico',roles:['diretor','secretaria','pedagogico'],filtros:[FILTRO.turma],
+    gerar:p=>{
+      const turmas=state.turmas.filter(t=>!p.turma||t.id===p.turma).sort((a,b)=>getNiveis().indexOf(a.nivel)-getNiveis().indexOf(b.nivel)||a.nome.localeCompare(b.nome)); const rows=[];
+      turmas.forEach(t=>{ state.alunos.filter(a=>a.turmaId===t.id&&a.estado!=='inativo').sort((a,b)=>a.nome.localeCompare(b.nome)).forEach((a,i)=>rows.push([String(i+1),turmaLabel(t),a.nome,a.genero||'',a.dataNascimento?fmtDate(a.dataNascimento):'',String(idadeAnos(a.dataNascimento)),a.encarregadoNome||'',contactoAluno(a)])); });
+      return {cols:['N.º','Turma','Nome','Sexo','Data de nascimento','Idade','Encarregado','Contacto'],rows};
+    }},
+  {id:'tamanhos',nome:'Lista de Tamanhos (sapato, camisa, calça)',grupo:'Geral',roles:['diretor','secretaria','pedagogico','rh'],
+    filtros:[{k:'quem',l:'Quem',tipo:'sel',opts:[['alunos','Alunos'],['staff','Trabalhadores']]},FILTRO.turma],
+    gerar:p=>{
+      if(p.quem==='staff'){ const l=state.funcionarios.filter(f=>f.estado!=='inativo').sort((a,b)=>a.nome.localeCompare(b.nome)); return {cols:['Nome','Função','N.º sapato','Camisa','Calça'],rows:l.map(f=>[f.nome,f.funcao||'',f.tamSapato||'',f.tamCamisa||'',f.tamCalca||''])}; }
+      const l=state.alunos.filter(a=>a.estado!=='inativo'&&(!p.turma||a.turmaId===p.turma)).sort((a,b)=>a.nome.localeCompare(b.nome));
+      return {cols:['Aluno','Turma','N.º sapato','Camisa','Calça'],rows:l.map(a=>[a.nome,nomeTurmaAluno(a),a.tamSapato||'',a.tamCamisa||'',a.tamCalca||''])};
+    }},
+  {id:'inscritos',nome:'Lista de Inscritos em Cursos e Serviços',grupo:'Financeiro',roles:['diretor','financeiro','secretaria'],filtros:[FILTRO.de,FILTRO.ate],
+    gerar:p=>{
+      const rows=[]; state.vendas.filter(v=>v.estado!=='anulada'&&(!p.de||v.data>=p.de)&&(!p.ate||v.data<=p.ate)).forEach(v=>(v.linhas||[]).filter(l=>l.tipo==='Curso de férias'||l.tipo==='Serviço').forEach(l=>rows.push([l.nome,l.participante||v.clienteNome||'',v.clienteContacto||'',v.numero,fmtDate(v.data),v.estado==='paga'?'Paga':'Por pagar',fmtMZN(l.valor)])));
+      rows.sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]));
+      return {cols:['Curso / Serviço','Participante','Contacto','Factura','Data','Pagamento','Valor'],rows};
+    }},
+];
+function mesAnoRel(p){ const now=new Date(); return {mes:p.mes===undefined||p.mes===''||p.mes==='todos'?now.getMonth():Number(p.mes), ano:p.ano?Number(p.ano):now.getFullYear()}; }
+function setRel(k,v){ navigate('relatorios',{...state.viewParams,[k]:v}); }
+function filtroRelHtml(f,p){
+  const val = p[f.k]!==undefined? p[f.k] : '';
+  let ctl='';
+  if(f.tipo==='turma') ctl=`<select onchange="setRel('turma',this.value)"><option value="">Todas as turmas</option>${state.turmas.slice().sort((a,b)=>getNiveis().indexOf(a.nivel)-getNiveis().indexOf(b.nivel)).map(t=>`<option value="${t.id}" ${val===t.id?'selected':''}>${esc(turmaLabel(t))}</option>`).join('')}</select>`;
+  else if(f.tipo==='mes'){ const m = val===''?(f.todos?String(new Date().getMonth()):String(new Date().getMonth())):String(val); ctl=`<select onchange="setRel('mes',this.value)">${f.todos?`<option value="todos" ${m==='todos'?'selected':''}>Todos os meses</option>`:''}${MESES.map((x,i)=>`<option value="${i}" ${m===String(i)?'selected':''}>${x}</option>`).join('')}</select>`; }
+  else if(f.tipo==='ano'){ const y=Number(val)||new Date().getFullYear(); ctl=`<select onchange="setRel('ano',this.value)">${[y-2,y-1,y,y+1].map(a=>`<option ${a===y?'selected':''}>${a}</option>`).join('')}</select>`; }
+  else if(f.tipo==='data') ctl=`<input type="date" value="${esc(val|| (f.k==='de'?primeiroDiaMes():hojeISO()))}" onchange="setRel('${f.k}',this.value)">`;
+  else if(f.tipo==='sel') ctl=`<select onchange="setRel('${f.k}',this.value)">${f.opts.map(([v,l],i)=>`<option value="${esc(v)}" ${(val===''?i===0:String(val)===String(v))?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<div class="field" style="margin:0;min-width:150px;"><label style="font-size:11px;">${esc(f.l)}</label>${ctl}</div>`;
+}
+function renderRelatorios(){
+  const disp = RELATORIOS.filter(r=>r.roles.includes(state.role));
+  if(!disp.length) return `<div class="empty-state">Sem relatórios disponíveis para o seu perfil.</div>`;
+  const p = state.viewParams; const rel = disp.find(r=>r.id===p.rel) || disp[0];
+  const grupos=[...new Set(disp.map(r=>r.grupo))];
+  const res = rel.gerar(p);
+  docInfoAtual = {titulo:rel.nome.toUpperCase(), sub:[res.sub, 'Emitido em '+fmtDate(todayISO())].filter(Boolean).join(' · ')};
+  return `<div class="card" style="margin-bottom:14px;"><div class="card-head"><h3>Listas / Relatórios</h3></div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="field" style="margin:0;min-width:280px;"><label style="font-size:11px;">Relatório</label>
+        <select onchange="navigate('relatorios',{rel:this.value})">${grupos.map(g=>`<optgroup label="${esc(g)}">${disp.filter(r=>r.grupo===g).map(r=>`<option value="${r.id}" ${r.id===rel.id?'selected':''}>${esc(r.nome)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      ${(rel.filtros||[]).map(f=>filtroRelHtml(f,p)).join('')}
+    </div><p class="faint" style="margin-top:8px;">Use os botões <b>Imprimir · PDF · Excel</b> no topo para emitir esta lista.</p></div>
+  <div class="card"><div class="card-head"><h3>${esc(rel.nome)}</h3><span class="faint">${esc(res.sub||'')}</span></div>
+    ${tableShell(res.cols,(res.rows||[]).map(r=>`<tr>${r.map((c,i)=>`<td${ehMoeda(String(c))?' style="text-align:right;white-space:nowrap;"':''}>${esc(c)}</td>`).join('')}</tr>`).join(''),{emptyMsg:'Sem registos para os filtros escolhidos.'})}</div>`;
+}
+
+/* =================================================================
+   26. PAUTAS (por semestre e disciplina) e HORÁRIOS
+================================================================== */
+const SEMESTRES = ['1º Semestre','2º Semestre'];
+const COMPORTAMENTO = ['','Excelente','Muito bom','Bom','Suficiente','Insuficiente'];
+const DISCIPLINAS_SUGERIDAS = ['Língua Portuguesa','Matemática','Ciências Naturais','Ciências Sociais','Educação Visual','Educação Física','Inglês','Ofícios','Educação Musical'];
+function r1(x){ return Math.round(Number(x)*10)/10; }
+function mediaLinha(l){ const n=['n1','n2','n3','n4'].map(k=>l&&l[k]).filter(v=>v!==undefined&&v!==''&&v!==null).map(Number); return n.length? r1(n.reduce((a,b)=>a+b,0)/n.length) : ''; }
+function mediaFinalLinha(l,temExame,peso){
+  const m = mediaLinha(l); if(m==='') return '';
+  if(temExame && l.exame!==undefined && l.exame!=='' && l.exame!==null){ const p=Number(peso||50); return r1((m*(100-p)+Number(l.exame)*p)/100); }
+  return m;
+}
+function nomeProf(id){ const f=state.funcionarios.find(x=>x.id===id); return f?f.nome:''; }
+function pautaNova(p){ return p && p.linhas!==undefined; }
+function linhasPauta(p){ return state.alunos.filter(a=>a.turmaId===p.turmaId&&a.estado!=='inativo').sort((a,b)=>a.nome.localeCompare(b.nome)); }
+function specPauta(id){
+  const p=state.pautas.find(x=>x.id===id); const t=state.turmas.find(x=>x.id===p.turmaId);
+  if(!pautaNova(p)){
+    return {titulo:'PAUTA DE AVALIAÇÃO',sub:`${turmaLabel(t)} · ${p.trimestre||''}`,info:[['Turma',turmaLabel(t)],['Período',p.trimestre||''],['Professor(a)',nomeProf(p.professorId)]],
+      tabelas:[{titulo:'',cols:['N.º','Aluno','Nota'],rows:linhasPauta(p).map((a,i)=>[String(i+1),a.nome,String(p.notas&&p.notas[a.id]!==undefined?p.notas[a.id]:'')])}],assinaturas:[{label:'Professor(a)'},{label:'Coordenação Pedagógica'}]};
+  }
+  const ex=!!p.temExame;
+  const cols=['N.º','Nome do aluno','Data de avaliação','Nota 1','Nota 2','Nota 3','Nota 4','Comportamento','Média',...(ex?['Exame','Média final']:[])];
+  const rows=linhasPauta(p).map((a,i)=>{ const l=(p.linhas||{})[a.id]||{};
+    return [String(i+1),a.nome,l.data?fmtDate(l.data):'',...['n1','n2','n3','n4'].map(k=>l[k]===undefined||l[k]===''?'':String(l[k]).replace('.',',')),l.comp||'',String(mediaLinha(l)).replace('.',','),...(ex?[l.exame===undefined||l.exame===''?'':String(l.exame),String(mediaFinalLinha(l,true,p.pesoExame)).replace('.',',')]:[])]; });
+  return {titulo:'PAUTA DE AVALIAÇÃO — '+(p.disciplina||'').toUpperCase(),sub:`${turmaLabel(t)} · ${p.semestre} · ${p.ano}`,
+    info:[['Turma',turmaLabel(t)],['Ano lectivo',String(p.ano||'')],['Professor(a)',nomeProf(p.professorId)],['Semestre',p.semestre||''],['Disciplina',p.disciplina||''],['Disciplina com exame',ex?`Sim (exame com peso de ${p.pesoExame||50}% na média final)`:'Não']],
+    tabelas:[{titulo:'',cols,rows}],assinaturas:[{label:'Professor(a)',nome:nomeProf(p.professorId)},{label:'Coordenação Pedagógica'},{label:'Direcção'}]};
+}
+function renderPautasTab(){
+  const canConfirm = canEditModule('diretor','pedagogico');
+  const lista = state.pautas.slice().sort((a,b)=>(b.submetidoEm||'').localeCompare(a.submetidoEm||''));
+  const badgeMap = {rascunho:['badge-gray','Rascunho'],submetida:['badge-warn','Submetida'],confirmada:['badge-ok','Confirmada']};
+  const rows = lista.map(p=>{
+    const t = state.turmas.find(x=>x.id===p.turmaId); const b = badgeMap[p.estado]||badgeMap.rascunho;
+    return `<tr><td><b>${esc(turmaLabel(t))}</b></td><td>${esc(p.ano||'—')}</td><td>${esc(p.semestre||p.trimestre||'—')}</td><td>${esc(p.disciplina||'—')}</td><td>${esc(nomeProf(p.professorId)||'—')}</td>
+      <td>${pautaNova(p)?(p.temExame?'Sim':'Não'):'—'}</td><td><span class="badge ${b[0]}">${b[1]}</span></td>
+      <td class="row-actions"><button class="btn btn-outline btn-sm" onclick="verPauta('${p.id}')">Ver / Imprimir</button>
+      ${canConfirm && p.estado==='submetida'? `<button class="btn btn-ok btn-sm" onclick="confirmarPauta('${p.id}')">Confirmar</button>`:''}</td></tr>`;
+  }).join('');
+  return `<div class="card"><div class="card-head"><h3>Pautas (${lista.length})</h3></div>
+    ${tableShell(["Turma","Ano","Semestre","Disciplina","Professor(a)","Exame","Estado","Acções"], rows, {emptyMsg:"Nenhuma pauta submetida ainda."})}</div>`;
+}
+function verPauta(id){
+  const sp = specPauta(id); const t=sp.tabelas[0];
+  openModal(`<div class="modal-head"><h3>${esc(sp.titulo)}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div class="modal-body"><p class="faint" style="margin-bottom:8px;">${esc(sp.sub)}</p>${tableShell(t.cols,t.rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join(''))}</div>
+    <div class="modal-foot">${botoesDoc(`specPauta('${id}')`)}<button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>`,{wide:true});
+}
+function confirmarPauta(id){
+  confirmAction("Confirmar esta pauta? Após confirmada, considera-se oficial.", async ()=>{
+    await db.collection('pautas').doc(id).update({estado:'confirmada'}); toast("Pauta confirmada.","ok"); });
+}
+function printPauta(id){ imprimirSpec(specPauta(id)); }
+
+// ---- Professor: lançamento de notas ----
+function renderProfNotas(turmas){
+  if(!turmas.length) return `<div class="empty-state">Sem turmas alocadas.</div>`;
+  const vp = state.viewParams;
+  const turmaId = vp.turmaId || turmas[0].id; const turma = turmas.find(t=>t.id===turmaId)||turmas[0];
+  const semestre = vp.semestre || SEMESTRES[0]; const ano = vp.ano || (state.school&&state.school.anoLectivo) || new Date().getFullYear();
+  const disciplina = vp.disciplina!==undefined? vp.disciplina : DISCIPLINAS_SUGERIDAS[0];
+  const pauta = state.pautas.find(p=>pautaNova(p)&&p.turmaId===turma.id&&p.semestre===semestre&&String(p.ano)===String(ano)&&p.disciplina===disciplina);
+  const bloq = pauta && (pauta.estado==='confirmada'||pauta.estado==='submetida');
+  const temExame = vp.temExame!==undefined? vp.temExame==='1' : !!(pauta&&pauta.temExame);
+  const peso = pauta? (pauta.pesoExame||50) : 50;
+  const alunosT = state.alunos.filter(a=>a.turmaId===turma.id&&a.estado!=='inativo').sort((a,b)=>a.nome.localeCompare(b.nome));
+  const inp = (a,k,v,extra)=>`<input type="number" min="0" max="20" step="0.1" data-aluno="${a.id}" data-campo="${k}" value="${v===undefined?'':v}" ${bloq?'disabled':''} oninput="pautaRecalc()" style="width:68px;" ${extra||''}>`;
+  const rows = alunosT.map((a,i)=>{ const l=(pauta&&pauta.linhas&&pauta.linhas[a.id])||{};
+    return `<tr data-row="${a.id}"><td>${i+1}</td><td><b>${esc(a.nome)}</b></td>
+      <td><input type="date" data-aluno="${a.id}" data-campo="data" value="${esc(l.data||'')}" ${bloq?'disabled':''}></td>
+      <td>${inp(a,'n1',l.n1)}</td><td>${inp(a,'n2',l.n2)}</td><td>${inp(a,'n3',l.n3)}</td><td>${inp(a,'n4',l.n4)}</td>
+      <td><select data-aluno="${a.id}" data-campo="comp" ${bloq?'disabled':''}>${COMPORTAMENTO.map(c=>`<option ${l.comp===c?'selected':''}>${c}</option>`).join('')}</select></td>
+      <td class="pt-media"><b></b></td>${temExame?`<td>${inp(a,'exame',l.exame)}</td><td class="pt-final"><b></b></td>`:''}</tr>`; }).join('');
+  docInfoAtual = {titulo:'PAUTA DE AVALIAÇÃO — '+String(disciplina).toUpperCase(), sub:`${turmaLabel(turma)} · ${semestre} · ${ano}`,
+    info:[['Turma',turmaLabel(turma)],['Ano lectivo',String(ano)],['Professor(a)',state.nomeUtilizador||''],['Semestre',semestre],['Disciplina',disciplina],['Disciplina com exame',temExame?'Sim':'Não']]};
+  const nv = o=>`navigate('professor',{tab:'notas',turmaId:'${turma.id}',semestre:'${semestre}',ano:'${ano}',disciplina:${JSON.stringify(disciplina).replace(/"/g,'&quot;')},temExame:'${temExame?1:0}',...${o}})`;
+  return `<div class="card">
+    <div class="card-head"><h3>Pauta — lançamento de notas</h3>${pauta?`<span class="badge ${pauta.estado==='confirmada'?'badge-ok':pauta.estado==='submetida'?'badge-warn':'badge-gray'}">${pauta.estado==='confirmada'?'Confirmada':pauta.estado==='submetida'?'Submetida':'Rascunho'}</span>`:''}</div>
+    <div class="field-row" style="flex-wrap:wrap;">
+      <div class="field"><label>Turma</label><select onchange="${nv('{turmaId:this.value}')}">${turmas.map(t=>`<option value="${t.id}" ${t.id===turma.id?'selected':''}>${esc(turmaLabel(t))}</option>`).join('')}</select></div>
+      <div class="field"><label>Ano lectivo</label><input value="${esc(ano)}" onchange="${nv('{ano:this.value}')}"></div>
+      <div class="field"><label>Professor(a)</label><input value="${esc(nomeProf(state.funcionarioId))}" disabled></div>
+      <div class="field"><label>Semestre</label><select onchange="${nv('{semestre:this.value}')}">${SEMESTRES.map(s=>`<option ${s===semestre?'selected':''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label>Disciplina</label><input list="lst-disc" value="${esc(disciplina)}" onchange="${nv('{disciplina:this.value}')}"><datalist id="lst-disc">${DISCIPLINAS_SUGERIDAS.map(d=>`<option value="${esc(d)}">`).join('')}</datalist></div>
+      <div class="field"><label>A disciplina tem exame?</label><select id="pt-exame" ${bloq?'disabled':''} onchange="${nv('{temExame:this.value}')}"><option value="0" ${!temExame?'selected':''}>Não</option><option value="1" ${temExame?'selected':''}>Sim</option></select></div>
+      ${temExame?`<div class="field"><label>Peso do exame na média final (%)</label><input id="pt-peso" type="number" min="0" max="100" value="${peso}" ${bloq?'disabled':''} oninput="pautaRecalc()"></div>`:''}
+    </div>
+    <p class="faint" style="margin:6px 0;">Notas de 0 a 20. A média é calculada automaticamente com as notas preenchidas.</p>
+    <div id="notas-body">${tableShell(["N.º","Nome do aluno","Data de avaliação","Nota 1","Nota 2","Nota 3","Nota 4","Comportamento","Média",...(temExame?["Exame","Média final"]:[])],rows,{emptyMsg:"Sem alunos nesta turma."})}</div>
+    ${!bloq&&alunosT.length?`<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
+      <button class="btn btn-outline btn-sm" onclick="guardarPauta('${turma.id}','${esc(semestre)}','${esc(ano)}',${JSON.stringify(disciplina).replace(/"/g,'&quot;')},${temExame},false)">Guardar rascunho</button>
+      <button class="btn btn-accent btn-sm" onclick="guardarPauta('${turma.id}','${esc(semestre)}','${esc(ano)}',${JSON.stringify(disciplina).replace(/"/g,'&quot;')},${temExame},true)">Submeter pauta à Coordenação</button></div>`:''}
+  </div>`;
+}
+renderProfNotas._after = ()=>pautaRecalc();
+function pautaRecalc(){
+  const pesoEl=document.getElementById('pt-peso'); const peso=pesoEl?Number(pesoEl.value||50):50;
+  document.querySelectorAll('#notas-body tr[data-row]').forEach(tr=>{
+    const g=k=>{ const e=tr.querySelector(`[data-campo="${k}"]`); return e?e.value:''; };
+    const l={n1:g('n1'),n2:g('n2'),n3:g('n3'),n4:g('n4'),exame:g('exame')};
+    const m=mediaLinha(l); const c=tr.querySelector('.pt-media b'); if(c) c.textContent = m===''?'':String(m).replace('.',',');
+    const f=tr.querySelector('.pt-final b'); if(f){ const mf=mediaFinalLinha(l,true,peso); f.textContent = mf===''?'':String(mf).replace('.',','); }
+  });
+}
+async function guardarPauta(turmaId,semestre,ano,disciplina,temExame,submeter){
+  const linhas={};
+  document.querySelectorAll('#notas-body [data-aluno]').forEach(e=>{ const id=e.dataset.aluno; (linhas[id]=linhas[id]||{})[e.dataset.campo]= (e.type==='number'&&e.value!=='')?Number(e.value):e.value; });
+  if(!disciplina||!String(disciplina).trim()){ toast('Indique a disciplina.','err'); return; }
+  for(const id in linhas) for(const k of ['n1','n2','n3','n4','exame']) if(linhas[id][k]!==undefined&&linhas[id][k]!==''&&(linhas[id][k]<0||linhas[id][k]>20)){ toast('As notas devem estar entre 0 e 20.','err'); return; }
+  const pesoEl=document.getElementById('pt-peso');
+  const existente = state.pautas.find(p=>pautaNova(p)&&p.turmaId===turmaId&&p.semestre===semestre&&String(p.ano)===String(ano)&&p.disciplina===disciplina);
+  const payload={turmaId,semestre,ano,disciplina,professorId:state.funcionarioId,temExame:!!temExame,pesoExame:pesoEl?Number(pesoEl.value||50):50,linhas,estado:submeter?'submetida':'rascunho'};
+  if(submeter) payload.submetidoEm=new Date().toISOString();
+  if(existente) await db.collection('pautas').doc(existente.id).update(payload); else await db.collection('pautas').add(payload);
+  toast(submeter?"Pauta submetida à Coordenação Pedagógica.":"Rascunho guardado.","ok");
+}
+
+// ---- Horários ----
+const DIAS_SEMANA = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+function aulasHorario(){ return state.horarios.filter(h=>h.dia&&h.inicio); }
+function renderHorariosTab(){
+  const canEdit = canEditModule('diretor','pedagogico');
+  const vp = state.viewParams; const modo = vp.modo||'turma';
+  if(!state.turmas.length) return `<div class="empty-state">Crie primeiro uma turma no separador "Turmas & Educadores".</div>`;
+  const turmaId = vp.turmaId || state.turmas[0].id; const profId = vp.profId || (educadoresActivos()[0]||{}).id || '';
+  const turma = state.turmas.find(t=>t.id===turmaId)||state.turmas[0];
+  const aulas = aulasHorario().filter(h=>modo==='turma'? h.turmaId===turma.id : h.professorId===profId).sort((a,b)=>DIAS_SEMANA.indexOf(a.dia)-DIAS_SEMANA.indexOf(b.dia)||a.inicio.localeCompare(b.inicio));
+  const dias = DIAS_SEMANA.filter(d=>d!=='Sábado'||aulas.some(a=>a.dia==='Sábado'));
+  const slots = [...new Set(aulas.map(a=>a.inicio+'–'+a.fim))].sort();
+  const celula = (d,s)=>aulas.filter(a=>a.dia===d&&a.inicio+'–'+a.fim===s).map(a=>`<b>${esc(a.disciplina)}</b><div class="faint">${esc(modo==='turma'?nomeProf(a.professorId):turmaLabel(state.turmas.find(t=>t.id===a.turmaId)))}${a.sala?' · '+esc(a.sala):''}</div>`).join('<hr style="margin:4px 0;border:0;border-top:1px dashed #ccd">');
+  const grelha = slots.map(s=>`<tr><td style="white-space:nowrap;"><b>${s.replace('–',' – ')}</b></td>${dias.map(d=>`<td>${celula(d,s)||'<span class="faint">—</span>'}</td>`).join('')}</tr>`).join('');
+  const lista = aulas.map(a=>`<tr><td>${esc(a.dia)}</td><td>${esc(a.inicio)}</td><td>${esc(a.fim)}</td><td><b>${esc(a.disciplina)}</b></td><td>${esc(nomeProf(a.professorId)||'—')}</td><td>${esc(turmaLabel(state.turmas.find(t=>t.id===a.turmaId)))}</td><td>${esc(a.sala||'')}</td>
+    <td class="row-actions">${canEdit?`<button class="btn btn-outline btn-sm" onclick="editAula('${a.id}')">Editar</button><button class="btn btn-danger btn-sm" onclick="deleteDoc('horarios','${a.id}','aula')">Remover</button>`:''}</td></tr>`).join('');
+  const titular = nomeProf(turma.professorId);
+  docInfoAtual = {titulo:'HORÁRIO — '+(modo==='turma'?turmaLabel(turma):nomeProf(profId)).toUpperCase(),
+    sub:'Semana: '+dias[0]+' a '+dias[dias.length-1]+' · Ano lectivo '+((state.school&&state.school.anoLectivo)||''),
+    info: modo==='turma'? [['Turma',turmaLabel(turma)],['Professor(a) titular',titular||'—'],['Semana',dias.join(', ')]] : [['Professor(a)',nomeProf(profId)],['Semana',dias.join(', ')]]};
+  return `<div class="card"><div class="card-head"><h3>Horário semanal</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select onchange="navigate('pedagogico',{tab:'horarios',modo:this.value})" style="width:auto;"><option value="turma" ${modo==='turma'?'selected':''}>Por turma</option><option value="prof" ${modo==='prof'?'selected':''}>Por professor(a)</option></select>
+      ${modo==='turma'?`<select onchange="navigate('pedagogico',{tab:'horarios',modo:'turma',turmaId:this.value})" style="width:auto;">${state.turmas.map(t=>`<option value="${t.id}" ${t.id===turma.id?'selected':''}>${esc(turmaLabel(t))}</option>`).join('')}</select>`
+        :`<select onchange="navigate('pedagogico',{tab:'horarios',modo:'prof',profId:this.value})" style="width:auto;">${educadoresActivos().map(f=>`<option value="${f.id}" ${f.id===profId?'selected':''}>${esc(f.nome)}</option>`).join('')}</select>`}
+      ${canEdit?`<button class="btn btn-primary btn-sm" onclick="editAula('',${modo==='turma'?`'${turma.id}'`:"''"})">+ Nova aula</button>`:''}</div></div>
+    ${modo==='turma'?`<p style="margin-bottom:8px;">Turma: <b>${esc(turmaLabel(turma))}</b> · Professor(a) titular: <b>${esc(titular||'—')}</b></p>`:''}
+    ${tableShell(['Horas',...dias],grelha,{emptyMsg:'Ainda não há aulas neste horário. Use "+ Nova aula".'})}</div>
+  ${aulas.length?`<div class="card" style="margin-top:14px;"><div class="card-head"><h3>Lista de aulas</h3></div>${tableShell(['Dia','Início','Fim','Disciplina','Professor(a)','Turma','Sala','Acções'],lista)}</div>`:''}`;
+}
+function editAula(id,turmaPre){
+  const a = id? state.horarios.find(x=>x.id===id) : {};
+  openFormModal({
+    title:id?'Editar aula':'Nova aula',
+    fields:[
+      {key:'turmaId',label:'Turma',type:'select',required:true,options:state.turmas.map(t=>[t.id,turmaLabel(t)])},
+      {key:'dia',label:'Dia da semana',type:'select',required:true,half:true,options:DIAS_SEMANA},
+      {key:'disciplina',label:'Disciplina',required:true,half:true},
+      {key:'inicio',label:'Hora de início',type:'time',required:true,half:true},
+      {key:'fim',label:'Hora de fim',type:'time',required:true,half:true},
+      {key:'professorId',label:'Professor(a)',type:'select',options:[['','— Não definido —'],...educadoresActivos().map(f=>[f.id,f.nome])]},
+      {key:'sala',label:'Sala (opcional)'},
+      ...(id?[]:[{key:'repetir',label:'Repetir de segunda a sexta',type:'checkbox',chkLabel:'Sim, repetir a mesma aula em todos os dias úteis'}])
+    ],
+    initial: id? a : {turmaId:turmaPre||(state.turmas[0]||{}).id, dia:'Segunda', professorId:((state.turmas.find(t=>t.id===turmaPre)||{}).professorId)||''},
+    onSubmit:async(d)=>{
+      if(d.fim<=d.inicio) throw new Error('A hora de fim tem de ser depois da hora de início.');
+      const dias = (!id && d.repetir)? DIAS_SEMANA.slice(0,5) : [d.dia];
+      const cruza=(x,dia)=>x.dia===dia&&x.id!==id&&x.inicio<d.fim&&d.inicio<x.fim;
+      for(const dia of dias){
+        const ex=aulasHorario();
+        if(ex.some(x=>cruza(x,dia)&&x.turmaId===d.turmaId)) throw new Error(`A turma já tem uma aula que se cruza com este horário (${dia}).`);
+        if(d.professorId && ex.some(x=>cruza(x,dia)&&x.professorId===d.professorId)) throw new Error(`O(A) professor(a) já tem aula noutra turma neste horário (${dia}).`);
+      }
+      const base={turmaId:d.turmaId,disciplina:d.disciplina.trim(),inicio:d.inicio,fim:d.fim,professorId:d.professorId||'',sala:d.sala||'',anoLectivo:(state.school&&state.school.anoLectivo)||''};
+      if(id) await db.collection('horarios').doc(id).update({...base,dia:d.dia});
+      else{ const b=db.batch(); dias.forEach(dia=>b.set(db.collection('horarios').doc(),{...base,dia})); await b.commit(); }
+      toast('Horário guardado.','ok');
+    }
+  });
+}
+
+/* =================================================================
+   27. FOLHA: subsídios e horas extras
+================================================================== */
+function variaveisDe(funcId,mes,ano){ return (state.variaveisFolha||[]).find(v=>v.id===`${funcId}_${ano}_${mes}`) || {}; }
+function calcFolhaFuncionario(f, mes, ano){
+  const legal = state.legal || DEFAULT_LEGAL;
+  const salarioBase = Number(f.salarioBase||0);
+  const faltas = state.assiduidade.filter(a=>a.funcionarioId===f.id && a.estado==='falta' && a.data.slice(0,7)===`${ano}-${String(mes+1).padStart(2,'0')}`).length;
+  const descontoFaltas = faltas*(salarioBase/26);
+  const adiantamentosMes = state.adiantamentos.filter(a=>a.funcionarioId===f.id && Number(a.mesDesconto)===mes && Number(a.anoDesconto)===ano && a.estado!=='descontado');
+  const totalAdiantamentos = adiantamentosMes.reduce((s,a)=>s+Number(a.valor||0),0);
+  const v = variaveisDe(f.id,mes,ano);
+  const subsidiosFixos = Number(f.subsidioAlimentacao||0)+Number(f.subsidioTransporte||0)+Number(f.subsidioOutros||0);
+  const subsidioExtra = Number(v.subsidioExtra||0);
+  const subsidios = r2(subsidiosFixos+subsidioExtra);
+  const vh = salarioBase/Number(legal.horasPorMes||208);
+  const he1 = Number(v.horasExtras50||0), he2 = Number(v.horasExtras100||0);
+  const valorHorasExtras = r2(he1*vh*(1+Number(legal.heExtraPct1===undefined?50:legal.heExtraPct1)/100) + he2*vh*(1+Number(legal.heExtraPct2===undefined?100:legal.heExtraPct2)/100));
+  const salarioBruto = r2(salarioBase+subsidios+valorHorasExtras);
+  const inss = salarioBruto*(legal.inssEmpregado||0.03);
+  const irps = calcIRPS(salarioBruto);
+  const liquido = salarioBruto-inss-irps-descontoFaltas-totalAdiantamentos;
+  return {salarioBase,subsidios,subsidiosFixos,subsidioExtra,horasExtras50:he1,horasExtras100:he2,valorHorasExtras,salarioBruto,faltas,descontoFaltas,adiantamentosMes,totalAdiantamentos,inss,irps,liquido,inssPatronal:salarioBruto*(legal.inssEntidade||0.04)};
+}
+function renderFolha(){
+  const canProcess = canEditModule('diretor','rh');
+  const now = new Date();
+  const mes = state.viewParams.mes!==undefined? Number(state.viewParams.mes) : now.getMonth();
+  const ano = state.viewParams.ano!==undefined? Number(state.viewParams.ano) : now.getFullYear();
+  const jaProcessada = state.folhas.filter(x=>Number(x.mes)===mes && Number(x.ano)===ano);
+  const ativos = state.funcionarios.filter(f=>f.estado!=='inativo');
+  let totalLiquido=0, totalDescontos=0, totalINSSPatronal=0, totalBruto=0;
+  const rows = ativos.map(f=>{
+    const salva = jaProcessada.find(x=>x.funcionarioId===f.id);
+    const calc = salva || calcFolhaFuncionario(f,mes,ano);
+    const bruto = calc.salarioBruto!==undefined? calc.salarioBruto : calc.salarioBase;
+    totalBruto += Number(bruto||0); totalLiquido += Number(calc.liquido||0);
+    totalDescontos += Number(calc.inss||0)+Number(calc.irps||0)+Number(calc.descontoFaltas||0)+Number(calc.totalAdiantamentos||0);
+    totalINSSPatronal += Number(calc.inssPatronal||0);
+    const heTxt = (Number(calc.horasExtras50||0)+Number(calc.horasExtras100||0))? ` <span class="faint">(${Number(calc.horasExtras50||0)}h+${Number(calc.horasExtras100||0)}h)</span>`:'';
+    return `<tr><td><b>${esc(f.nome)}</b><div class="faint">${esc(f.funcao)}</div></td>
+      <td>${fmtMZN(calc.salarioBase)}</td><td>${fmtMZN(calc.subsidios||0)}</td><td>${fmtMZN(calc.valorHorasExtras||0)}${heTxt}</td><td><b>${fmtMZN(bruto)}</b></td>
+      <td>${fmtMZN(calc.inss)}</td><td>${fmtMZN(calc.irps)}</td>
+      <td>${fmtMZN(calc.descontoFaltas)}${calc.faltas?` <span class="faint">(${calc.faltas}d)</span>`:''}</td><td>${fmtMZN(calc.totalAdiantamentos)}</td>
+      <td><b>${fmtMZN(calc.liquido)}</b></td>
+      <td class="row-actions" style="white-space:nowrap;">
+        ${canProcess&&!salva?`<button class="btn btn-outline btn-sm" onclick="editVariaveisFolha('${f.id}',${mes},${ano})">Subs./H. extras</button>`:''}
+        <button class="btn btn-outline btn-sm" onclick="printReciboVencimento('${f.id}',${mes},${ano})">🖨️ Recibo</button></td></tr>`;
+  }).join('');
+  return `
+  <div class="grid-cols cols-4" style="margin-bottom:16px;">
+    <div class="kpi"><div class="lbl">Total Bruto</div><div class="val">${fmtMZN(totalBruto)}</div></div>
+    <div class="kpi"><div class="lbl">Total Líquido a Pagar</div><div class="val">${fmtMZN(totalLiquido)}</div></div>
+    <div class="kpi"><div class="lbl">Total Descontos</div><div class="val">${fmtMZN(totalDescontos)}</div></div>
+    <div class="kpi"><div class="lbl">INSS Patronal</div><div class="val">${fmtMZN(totalINSSPatronal)}</div></div>
+  </div>
+  <div class="card"><div class="card-head">
+      <h3>Folha de Salário — ${MESES[mes]} de ${ano} ${jaProcessada.length?'<span class="badge badge-ok" style="margin-left:8px;">Processada</span>':'<span class="badge badge-warn" style="margin-left:8px;">Simulação (não gravada)</span>'}</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <select onchange="navigate('folha',{mes:this.value,ano:${ano}})" style="width:auto;">${MESES.map((m,i)=>`<option value="${i}" ${i===mes?'selected':''}>${m}</option>`).join('')}</select>
+        <select onchange="navigate('folha',{mes:${mes},ano:this.value})" style="width:auto;">${[ano-1,ano,ano+1].map(y=>`<option value="${y}" ${y===ano?'selected':''}>${y}</option>`).join('')}</select>
+        ${canProcess && !jaProcessada.length ? `<button class="btn btn-primary btn-sm" onclick="processarFolha(${mes},${ano})">Processar e Gravar Folha</button>`:''}
+        ${canProcess && jaProcessada.length ? `<button class="btn btn-outline btn-sm" onclick="printFolhaConsolidada(${mes},${ano})">🖨️ Folha Consolidada</button>`:''}</div></div>
+    <p class="faint" style="margin-bottom:10px;">Bruto = base + subsídios (fixos da ficha + extra do mês) + horas extras. INSS ${((state.legal?.inssEmpregado||0.03)*100).toFixed(0)}% / patronal ${((state.legal?.inssEntidade||0.04)*100).toFixed(0)}% e IRPS incidem sobre o bruto. Valor/hora = base ÷ ${(state.legal&&state.legal.horasPorMes)||208}h; extras a +${(state.legal&&state.legal.heExtraPct1)??50}% e +${(state.legal&&state.legal.heExtraPct2)??100}% (Configurações).</p>
+    ${tableShell(["Funcionário","Salário Base","Subsídios","Horas Extras","Bruto","INSS","IRPS","Faltas","Adiantamentos","Líquido","Acções"], rows, {emptyMsg:"Nenhum funcionário activo."})}</div>`;
+}
+function editVariaveisFolha(funcId,mes,ano){
+  const f=state.funcionarios.find(x=>x.id===funcId); const v=variaveisDe(funcId,mes,ano); const l=state.legal||DEFAULT_LEGAL;
+  openFormModal({title:`Subsídios e horas extras — ${f.nome} (${MESES[mes]}/${ano})`,
+    fields:[
+      {key:'horasExtras50',label:`Horas extras a +${l.heExtraPct1??50}% (dias úteis)`,type:'number',step:'0.5',half:true},
+      {key:'horasExtras100',label:`Horas extras a +${l.heExtraPct2??100}% (descanso/feriados)`,type:'number',step:'0.5',half:true},
+      {key:'subsidioExtra',label:'Subsídio extra deste mês (MT)',type:'number',step:'0.01'},
+      {key:'obs',label:'Observações',type:'textarea'}],
+    initial:{horasExtras50:v.horasExtras50||0,horasExtras100:v.horasExtras100||0,subsidioExtra:v.subsidioExtra||0,obs:v.obs||''},
+    onSubmit:async(d)=>{
+      await db.collection('variaveisFolha').doc(`${funcId}_${ano}_${mes}`).set({funcionarioId:funcId,mes,ano,horasExtras50:Number(d.horasExtras50||0),horasExtras100:Number(d.horasExtras100||0),subsidioExtra:Number(d.subsidioExtra||0),obs:d.obs||''});
+      toast('Variáveis do mês guardadas.','ok'); }});
+}
+function specRecibo(funcionarioId,mes,ano){
+  const f=state.funcionarios.find(x=>x.id===funcionarioId);
+  const c=state.folhas.find(x=>x.funcionarioId===funcionarioId&&Number(x.mes)===mes&&Number(x.ano)===ano)||calcFolhaFuncionario(f,mes,ano);
+  const L=[['Salário base',fmtMZN(c.salarioBase),'']];
+  if(Number(c.subsidios)) L.push(['Subsídios',fmtMZN(c.subsidios),'']);
+  if(Number(c.valorHorasExtras)) L.push([`Horas extras (${c.horasExtras50||0}h + ${c.horasExtras100||0}h)`,fmtMZN(c.valorHorasExtras),'']);
+  L.push(['INSS','',fmtMZN(c.inss)],['IRPS','',fmtMZN(c.irps)],[`Faltas (${c.faltas||0} dia(s))`,'',fmtMZN(c.descontoFaltas)],['Adiantamentos','',fmtMZN(c.totalAdiantamentos)],['LÍQUIDO A RECEBER','',fmtMZN(c.liquido)]);
+  return {titulo:'RECIBO DE VENCIMENTO',sub:`${MESES[mes]} / ${ano}`,info:[['Funcionário(a)',f.nome],['Função',f.funcao||''],['N.º INSS',f.numeroINSS||''],['NUIT',f.nuit||'']],
+    tabelas:[{titulo:'',cols:['Descrição','Vencimentos','Descontos'],rows:L}],assinaturas:[{label:'O Colégio'},{label:f.nome}]};
+}
+function printReciboVencimento(funcionarioId,mes,ano){
+  const f=state.funcionarios.find(x=>x.id===funcionarioId);
+  const c=state.folhas.find(x=>x.funcionarioId===funcionarioId&&Number(x.mes)===mes&&Number(x.ano)===ano)||calcFolhaFuncionario(f,mes,ano);
+  const sp=specRecibo(funcionarioId,mes,ano);
+  printHtml(htmlSpec(sp).replace('</p></div>',`</p><div class="ext" style="margin-top:6px;font:12px Arial,sans-serif;">Valor por extenso: ${esc(extenso(c.liquido))}.</div></div>`));
+}
+function specFolhaConsolidada(mes,ano){
+  const reg=state.folhas.filter(x=>Number(x.mes)===mes&&Number(x.ano)===ano);
+  const rows=reg.map(r=>{const f=state.funcionarios.find(x=>x.id===r.funcionarioId);return [f?f.nome:'',fmtMZN(r.salarioBase),fmtMZN(r.subsidios||0),fmtMZN(r.valorHorasExtras||0),fmtMZN(r.salarioBruto!==undefined?r.salarioBruto:r.salarioBase),fmtMZN(r.inss),fmtMZN(r.irps),fmtMZN(r.liquido)];});
+  const s=k=>fmtMZN(reg.reduce((t,r)=>t+Number(r[k]||0),0));
+  rows.push(['TOTAL',s('salarioBase'),s('subsidios'),s('valorHorasExtras'),fmtMZN(reg.reduce((t,r)=>t+Number(r.salarioBruto!==undefined?r.salarioBruto:r.salarioBase||0),0)),s('inss'),s('irps'),s('liquido')]);
+  return {titulo:'FOLHA DE SALÁRIO CONSOLIDADA',sub:`${MESES[mes]} / ${ano}`,tabelas:[{titulo:'',cols:['Funcionário','Base','Subsídios','Horas extras','Bruto','INSS','IRPS','Líquido'],rows}],assinaturas:[{label:'Elaborado por'},{label:'Direcção'}]};
+}
+function printFolhaConsolidada(mes,ano){ imprimirSpec(specFolhaConsolidada(mes,ano)); }
+
+/* =================================================================
+   28. SERVIÇOS & PRODUTOS (cursos de férias, vendas, stock)
+================================================================== */
+const TIPOS_CAT = ['Curso de férias','Serviço','Produto'];
+const CATALOGO_SUGERIDO = [
+  {nome:'Curso de Crochê',tipo:'Curso de férias',preco:1500},{nome:'Curso de Bordado',tipo:'Curso de férias',preco:1500},
+  {nome:'Curso de Informática',tipo:'Curso de férias',preco:2000},{nome:'Curso de Patinagem',tipo:'Curso de férias',preco:1500},
+  {nome:'Aluguer de patins (dia)',tipo:'Serviço',preco:100},{nome:'Cama',tipo:'Produto',preco:0,stock:0},{nome:'Bola',tipo:'Produto',preco:0,stock:0}];
+function itensCatalogo(){ return (state.catalogo||[]).filter(c=>c.activo!==false); }
+function renderServicos(){
+  const tab=state.viewParams.tab||'vendas';
+  const tabs=[['vendas','Vendas / Facturas'],['catalogo','Catálogo'],['inscritos','Inscritos em cursos']];
+  const corpo={vendas:renderVendasTab,catalogo:renderCatalogoTab,inscritos:renderInscritosTab}[tab]||renderVendasTab;
+  return `<div class="tabs">${tabs.map(([id,l])=>`<div class="tab ${tab===id?'active':''}" onclick="navigate('servicos',{tab:'${id}'})">${l}</div>`).join('')}</div>${corpo()}`;
+}
+function renderCatalogoTab(){
+  const pode=canEditModule('diretor','financeiro');
+  const rows=(state.catalogo||[]).slice().sort((a,b)=>a.tipo.localeCompare(b.tipo)||a.nome.localeCompare(b.nome)).map(c=>`<tr><td><b>${esc(c.nome)}</b></td><td>${esc(c.tipo)}</td><td>${fmtMZN(c.preco)}</td><td>${Number(c.iva||0)}%</td>
+    <td>${c.tipo==='Produto'?esc(String(c.stock||0)):'—'}</td><td><span class="badge ${c.activo===false?'badge-gray':'badge-ok'}">${c.activo===false?'Inactivo':'Activo'}</span></td>
+    <td class="row-actions">${pode?`<button class="btn btn-outline btn-sm" onclick="editCatalogo('${c.id}')">Editar</button><button class="btn btn-danger btn-sm" onclick="deleteDoc('catalogo','${c.id}','${esc(c.nome)}')">Remover</button>`:''}</td></tr>`).join('');
+  return `<div class="card"><div class="card-head"><h3>Catálogo de serviços e produtos</h3>${pode?`<div style="display:flex;gap:8px;"><button class="btn btn-outline btn-sm" onclick="carregarSugeridos()">Carregar itens sugeridos</button><button class="btn btn-primary btn-sm" onclick="editCatalogo()">+ Novo item</button></div>`:''}</div>
+    ${tableShell(['Item','Tipo','Preço','IVA','Stock','Estado','Acções'],rows,{emptyMsg:'Catálogo vazio. Crie itens (cursos, serviços, produtos) ou carregue os sugeridos.'})}</div>`;
+}
+function carregarSugeridos(){
+  confirmAction('Adicionar ao catálogo os itens sugeridos (crochê, bordado, informática, patinagem, patins, cama, bola)? Os preços são indicativos e devem ser ajustados.',async()=>{
+    const b=db.batch(); const ex=new Set((state.catalogo||[]).map(c=>c.nome));
+    CATALOGO_SUGERIDO.filter(c=>!ex.has(c.nome)).forEach(c=>b.set(db.collection('catalogo').doc(),{...c,iva:0,activo:true}));
+    await b.commit(); toast('Itens adicionados. Ajuste os preços.','ok'); });
+}
+function editCatalogo(id){
+  const c=id?state.catalogo.find(x=>x.id===id):{};
+  openFormModal({title:id?'Editar item':'Novo item',fields:[
+    {key:'nome',label:'Nome',required:true},{key:'tipo',label:'Tipo',type:'select',required:true,half:true,options:TIPOS_CAT},
+    {key:'preco',label:'Preço (MT)',type:'number',step:'0.01',required:true,half:true},
+    {key:'iva',label:'IVA (%)',type:'number',step:'0.01',half:true},{key:'stock',label:'Stock (só produtos)',type:'number',half:true},
+    {key:'activo',label:'Estado',type:'select',options:[['true','Activo'],['false','Inactivo']]}],
+    initial:{...c,activo:c.activo===false?'false':'true'},
+    onSubmit:async(d)=>{ const o={nome:d.nome.trim(),tipo:d.tipo,preco:Number(d.preco||0),iva:Number(d.iva||0),stock:d.tipo==='Produto'?Number(d.stock||0):0,activo:d.activo!=='false'};
+      if(id) await db.collection('catalogo').doc(id).update(o); else await db.collection('catalogo').add(o); toast('Item guardado.','ok'); }});
+}
+function renderVendasTab(){
+  const pode=canEditModule('diretor','financeiro','secretaria');
+  const l=(state.vendas||[]).slice().sort((a,b)=>Number(b.seq||0)-Number(a.seq||0));
+  const rows=l.map(v=>{const b=v.estado==='paga'?['badge-ok','Paga']:v.estado==='anulada'?['badge-gray','Anulada']:['badge-warn','Por pagar'];
+    return `<tr><td><b>${esc(v.numero)}</b></td><td>${fmtDate(v.data)}</td><td>${esc(v.clienteNome||'')}</td><td>${esc((v.linhas||[]).map(x=>`${x.qtd}× ${x.nome}`).join('; '))}</td><td><b>${fmtMZN(v.total)}</b></td><td><span class="badge ${b[0]}">${b[1]}</span></td>
+    <td class="row-actions" style="white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="verVenda('${v.id}')">Ver / Imprimir</button>
+    ${pode&&v.estado==='pendente'?`<button class="btn btn-ok btn-sm" onclick="pagarVenda('${v.id}')">Receber</button>`:''}
+    ${pode&&v.estado!=='anulada'?`<button class="btn btn-danger btn-sm" onclick="anularVenda('${v.id}')">Anular</button>`:''}</td></tr>`;}).join('');
+  const tot=l.filter(v=>v.estado==='paga').reduce((s,v)=>s+Number(v.total||0),0), pend=l.filter(v=>v.estado==='pendente').reduce((s,v)=>s+Number(v.total||0),0);
+  return `<div class="grid-cols cols-3" style="margin-bottom:14px;"><div class="kpi"><div class="lbl">Facturado e recebido</div><div class="val">${fmtMZN(tot)}</div></div><div class="kpi"><div class="lbl">Por receber</div><div class="val">${fmtMZN(pend)}</div></div><div class="kpi"><div class="lbl">Documentos</div><div class="val">${l.length}</div></div></div>
+  <div class="card"><div class="card-head"><h3>Vendas / Facturas internas</h3>${pode?`<button class="btn btn-primary btn-sm" onclick="editVenda()">+ Nova venda</button>`:''}</div>
+  <p class="faint" style="margin-bottom:8px;">Documentos internos de controlo (FT). Não substituem a factura certificada pela Autoridade Tributária.</p>
+  ${tableShell(['N.º','Data','Cliente','Itens','Total','Estado','Acções'],rows,{emptyMsg:'Nenhuma venda registada.'})}</div>`;
+}
+const vdLinhaHtml=(l)=>`<tr><td><select class="vd-item" onchange="vdEscolhe(this)"><option value="">— Item —</option>${itensCatalogo().map(c=>`<option value="${c.id}" ${l.catId===c.id?'selected':''}>${esc(c.nome)} (${esc(c.tipo)})</option>`).join('')}</select></td>
+  <td><input class="vd-part" value="${esc(l.participante||'')}" placeholder="Participante (cursos)" style="min-width:140px;"></td>
+  <td><input class="vd-qtd" type="number" min="1" step="1" value="${l.qtd||1}" oninput="vdRecalc()" style="width:64px;"></td>
+  <td><input class="vd-preco" type="number" min="0" step="0.01" value="${l.preco||0}" oninput="vdRecalc()" style="width:96px;"></td>
+  <td class="vd-val"><b></b></td><td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove();vdRecalc()">✕</button></td></tr>`;
+function vdEscolhe(sel){ const c=state.catalogo.find(x=>x.id===sel.value); if(!c) return; const tr=sel.closest('tr'); tr.querySelector('.vd-preco').value=c.preco; vdRecalc(); }
+function vdLinhas(){ return [...document.querySelectorAll('#vd-linhas tr')].map(tr=>{ const c=state.catalogo.find(x=>x.id===tr.querySelector('.vd-item').value); const qtd=Number(tr.querySelector('.vd-qtd').value||0), preco=Number(tr.querySelector('.vd-preco').value||0);
+  return c?{catId:c.id,nome:c.nome,tipo:c.tipo,participante:tr.querySelector('.vd-part').value.trim(),qtd,preco,iva:Number(c.iva||0),valor:r2(qtd*preco)}:null; }); }
+function vdRecalc(){ let t=0; document.querySelectorAll('#vd-linhas tr').forEach(tr=>{ const v=r2(Number(tr.querySelector('.vd-qtd').value||0)*Number(tr.querySelector('.vd-preco').value||0)); t+=v; tr.querySelector('.vd-val b').textContent=fmtMZN(v); }); const e=document.getElementById('vd-total'); if(e) e.textContent=fmtMZN(t); }
+function editVenda(){
+  if(!itensCatalogo().length){ toast('Crie primeiro itens no separador Catálogo.','err'); return; }
+  openModal(`<div class="modal-head"><h3>Nova venda</h3><button class="modal-close" onclick="closeModal()">✕</button></div><div class="modal-body">
+    <div class="field-row"><div class="field"><label>Data *</label><input id="vd-data" type="date" value="${todayISO()}"></div>
+    <div class="field"><label>Aluno (opcional)</label><select id="vd-aluno" onchange="const a=state.alunos.find(x=>x.id===this.value);if(a){document.getElementById('vd-cli').value=a.nome;document.getElementById('vd-cont').value=a.encarregadoContacto||'';}"><option value="">— Cliente externo —</option>${state.alunos.filter(a=>a.estado!=='inativo').sort((a,b)=>a.nome.localeCompare(b.nome)).map(a=>`<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></div></div>
+    <div class="field-row"><div class="field"><label>Cliente *</label><input id="vd-cli"></div><div class="field"><label>Contacto</label><input id="vd-cont"></div></div>
+    <div class="table-wrap no-export"><table><thead><tr><th>Item</th><th>Participante</th><th>Qtd</th><th>Preço</th><th>Valor</th><th></th></tr></thead><tbody id="vd-linhas">${vdLinhaHtml({})}</tbody></table></div>
+    <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="document.getElementById('vd-linhas').insertAdjacentHTML('beforeend',vdLinhaHtml({}));vdRecalc()">+ Adicionar item</button>
+    <p style="text-align:right;margin-top:8px;font-size:15px;">Total: <b id="vd-total"></b> <span class="faint">(IVA incluído, quando aplicável)</span></p>
+    <div class="field-row"><div class="field"><label>Pagamento</label><select id="vd-pago"><option value="1">Pago agora</option><option value="0">Por pagar</option></select></div>
+    <div class="field"><label>Forma de pagamento</label><select id="vd-forma">${FORMAS_PAGAMENTO.map(f=>`<option>${esc(f)}</option>`).join('')}</select></div></div></div>
+    <div class="modal-foot"><button class="btn btn-outline" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="vd-save" onclick="guardarVenda()">Emitir</button></div>`,{wide:true});
+  vdRecalc();
+}
+async function guardarVenda(){
+  const linhas=vdLinhas().filter(Boolean); const cli=document.getElementById('vd-cli').value.trim();
+  if(!cli){ toast('Indique o cliente.','err'); return; }
+  if(!linhas.length||linhas.some(l=>!(l.qtd>0))){ toast('Adicione pelo menos um item com quantidade válida.','err'); return; }
+  for(const l of linhas){ if(l.tipo==='Produto'){ const c=state.catalogo.find(x=>x.id===l.catId); const q=linhas.filter(x=>x.catId===l.catId).reduce((s,x)=>s+x.qtd,0); if(q>Number(c.stock||0)){ toast(`Stock insuficiente de "${c.nome}" (disponível: ${c.stock||0}).`,'err'); return; } } }
+  const btn=document.getElementById('vd-save'); btn.disabled=true;
+  try{
+    const pago=document.getElementById('vd-pago').value==='1'; const data=document.getElementById('vd-data').value; const forma=document.getElementById('vd-forma').value;
+    const total=r2(linhas.reduce((s,l)=>s+l.valor,0)); const ivaTotal=r2(linhas.reduce((s,l)=>s+ivaIncluido(l.valor,l.iva),0));
+    const {n,numero}=await proximoNumero('venda','FT',4); const b=db.batch(); const ref=db.collection('vendas').doc();
+    b.set(ref,{numero,seq:n,data,clienteNome:cli,clienteContacto:document.getElementById('vd-cont').value.trim(),alunoId:document.getElementById('vd-aluno').value||'',linhas,total,ivaTotal,estado:pago?'paga':'pendente',formaPagamento:pago?forma:'',dataPagamento:pago?data:'',criadoPor:state.nomeUtilizador||'',criadoEm:new Date().toISOString()});
+    const stk={}; linhas.filter(l=>l.tipo==='Produto').forEach(l=>stk[l.catId]=(stk[l.catId]||0)+l.qtd);
+    Object.keys(stk).forEach(id=>{ const c=state.catalogo.find(x=>x.id===id); b.update(db.collection('catalogo').doc(id),{stock:Number(c.stock||0)-stk[id]}); });
+    await b.commit(); closeModal(); toast(`Documento ${numero} emitido.`,'ok'); setTimeout(()=>{ const v=(state.vendas||[]).find(x=>x.numero===numero); if(v) verVenda(v.id); },400);
+  }catch(e){ toast('Erro: '+e.message,'err'); btn.disabled=false; }
+}
+function pagarVenda(id){
+  const v=state.vendas.find(x=>x.id===id);
+  openFormModal({title:`Receber ${v.numero} — ${fmtMZN(v.total)}`,fields:[{key:'data',label:'Data',type:'date',required:true,half:true},{key:'forma',label:'Forma de pagamento',type:'select',options:FORMAS_PAGAMENTO,half:true}],
+    initial:{data:todayISO(),forma:'Numerário'},submitLabel:'Confirmar recebimento',
+    onSubmit:async(d)=>{ await db.collection('vendas').doc(id).update({estado:'paga',dataPagamento:d.data,formaPagamento:d.forma}); toast('Recebimento registado.','ok'); }});
+}
+function anularVenda(id){
+  const v=state.vendas.find(x=>x.id===id);
+  confirmAction(`Anular ${v.numero}? O stock dos produtos será reposto e o valor sai das receitas.`,async()=>{
+    const b=db.batch(); b.update(db.collection('vendas').doc(id),{estado:'anulada',anuladaEm:new Date().toISOString()});
+    const stk={}; (v.linhas||[]).filter(l=>l.tipo==='Produto').forEach(l=>stk[l.catId]=(stk[l.catId]||0)+l.qtd);
+    Object.keys(stk).forEach(cid=>{ const c=state.catalogo.find(x=>x.id===cid); if(c) b.update(db.collection('catalogo').doc(cid),{stock:Number(c.stock||0)+stk[cid]}); });
+    await b.commit(); toast('Documento anulado.','ok'); });
+}
+function specVenda(id){
+  const v=state.vendas.find(x=>x.id===id);
+  return {titulo:`FACTURA / RECIBO INTERNO N.º ${v.numero}`,sub:`Data: ${fmtDate(v.data)} · ${v.estado==='paga'?'Paga':v.estado==='anulada'?'ANULADA':'Por pagar'}`,
+    info:[['Cliente',v.clienteNome||''],['Contacto',v.clienteContacto||''],['Pagamento',v.estado==='paga'?`${v.formaPagamento||''} em ${fmtDate(v.dataPagamento)}`:'Pendente']],
+    tabelas:[{titulo:'',cols:['Descrição','Participante','Qtd','Preço','IVA','Valor'],rows:[...(v.linhas||[]).map(l=>[l.nome,l.participante||'',String(l.qtd),fmtMZN(l.preco),l.iva?l.iva+'%':'—',fmtMZN(l.valor)]),['TOTAL','','','','',fmtMZN(v.total)]]}],
+    assinaturas:[{label:'O Colégio'},{label:'O Cliente'}],rodape:'Documento interno de controlo — não substitui factura certificada pela AT.'};
+}
+function verVenda(id){
+  const v=state.vendas.find(x=>x.id===id); if(!v) return; const sp=specVenda(id);
+  openModal(`<div class="modal-head"><h3>${esc(v.numero)}</h3><button class="modal-close" onclick="closeModal()">✕</button></div><div class="modal-body"><p class="faint">${esc(sp.sub)} · Cliente: <b>${esc(v.clienteNome||'')}</b></p>${tableShell(sp.tabelas[0].cols,sp.tabelas[0].rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join(''))}</div>
+    <div class="modal-foot">${botoesDoc(`specVenda('${id}')`)}<button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>`,{wide:true});
+}
+function renderInscritosTab(){
+  const grupos={}; (state.vendas||[]).filter(v=>v.estado!=='anulada').forEach(v=>(v.linhas||[]).filter(l=>l.tipo==='Curso de férias').forEach(l=>{ (grupos[l.nome]=grupos[l.nome]||[]).push({p:l.participante||v.clienteNome,c:v.clienteContacto||'',n:v.numero,pago:v.estado==='paga'}); }));
+  const nomes=Object.keys(grupos).sort(); if(!nomes.length) return `<div class="card"><div class="empty-state">Ainda não há inscritos em cursos. Venda um curso no separador Vendas e indique o participante.</div></div>`;
+  return nomes.map(n=>`<div class="card" style="margin-bottom:12px;"><div class="card-head"><h3>${esc(n)} (${grupos[n].length} inscrito(s))</h3></div>${tableShell(['Participante','Contacto','Factura','Pagamento'],grupos[n].map(x=>`<tr><td>${esc(x.p)}</td><td>${esc(x.c)}</td><td>${esc(x.n)}</td><td><span class="badge ${x.pago?'badge-ok':'badge-warn'}">${x.pago?'Pago':'Por pagar'}</span></td></tr>`).join(''))}</div>`).join('');
+}
+
+/* =================================================================
+   29. MAPA DE ACTIVOS
+================================================================== */
+const CLASSIF_CONTAB = ['Edifícios e outras construções (Construção)','Mobiliário e equipamento administrativo e social','Equipamento básico','Equipamento de transporte','Equipamento informático','Material pedagógico e desportivo','Outros activos tangíveis','Software e licenças (intangível)','Outros activos intangíveis'];
+const ESTADOS_ATIVO = [['ativo','Activo'],['inativo','Inactivo'],['reparacao','Em reparação'],['vendido','Vendido']];
+function valorAtivo(a){ return r2(Number(a.qtd||0)*Number(a.preco||0)); }
+function renderAtivos(){
+  const pode=canEditModule('diretor','financeiro'); const vp=state.viewParams;
+  const fe=vp.aest||'', fc=vp.aclass||'', ft=vp.atipo||'', q=(vp.aq||'').toLowerCase();
+  const l=(state.ativos||[]).filter(a=>(!fe||a.estado===fe)&&(!fc||a.classificacao===fc)&&(!ft||a.tipo===ft)&&(!q||[a.codigo,a.descricao,a.localizacao,a.referencia].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.codigo||'').localeCompare(b.codigo||''));
+  const sel=(k,v,opts,ph)=>`<select onchange="navigate('financeiro',{...state.viewParams,tab:'ativos',${k}:this.value})" style="width:auto;"><option value="">${ph}</option>${opts.map(([x,y])=>`<option value="${esc(x)}" ${v===x?'selected':''}>${esc(y)}</option>`).join('')}</select>`;
+  const eb=e=>({ativo:'badge-ok',inativo:'badge-gray',reparacao:'badge-warn',vendido:'badge-info'}[e]||'badge-gray');
+  const rows=l.map(a=>`<tr><td><b>${esc(a.codigo)}</b></td><td>${esc(a.tipo||'')}</td><td>${esc(a.descricao)}</td><td>${esc(a.classificacao||'')}</td><td>${esc(a.referencia||'')}</td><td>${a.dataCompra?fmtDate(a.dataCompra):''}</td><td>${a.dataInventario?fmtDate(a.dataInventario):''}</td><td>${a.dataUso?fmtDate(a.dataUso):''}</td><td>${esc(a.localizacao||'')}</td><td>${esc(String(a.qtd||0))}</td><td>${fmtMZN(a.preco)}</td><td><b>${fmtMZN(valorAtivo(a))}</b></td><td><span class="badge ${eb(a.estado)}">${esc((ESTADOS_ATIVO.find(e=>e[0]===a.estado)||[0,a.estado])[1])}</span></td>
+    <td class="row-actions" style="white-space:nowrap;">${pode?`<button class="btn btn-outline btn-sm" onclick="inventariarAtivo('${a.id}')">Inventariar</button><button class="btn btn-outline btn-sm" onclick="editAtivo('${a.id}')">Editar</button><button class="btn btn-danger btn-sm" onclick="deleteDoc('ativos','${a.id}','${esc(a.codigo)}')">Remover</button>`:''}</td></tr>`).join('');
+  const tot=l.filter(a=>a.estado!=='vendido').reduce((s,a)=>s+valorAtivo(a),0);
+  docInfoAtual={titulo:'MAPA DE ACTIVOS / INVENTÁRIO',sub:`Valor total (sem vendidos): ${fmtMZN(tot)} · Emitido em ${fmtDate(todayISO())}`};
+  return `<div class="grid-cols cols-3" style="margin-bottom:14px;"><div class="kpi"><div class="lbl">Valor dos activos</div><div class="val">${fmtMZN(tot)}</div></div><div class="kpi"><div class="lbl">Registos</div><div class="val">${l.length}</div></div><div class="kpi"><div class="lbl">Em reparação</div><div class="val">${l.filter(a=>a.estado==='reparacao').length}</div></div></div>
+  <div class="card"><div class="card-head"><h3>Mapa de activos</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <input placeholder="Pesquisar…" value="${esc(vp.aq||'')}" onchange="navigate('financeiro',{...state.viewParams,tab:'ativos',aq:this.value})" style="width:160px;">
+    ${sel('atipo',ft,[['Tangível','Tangível'],['Intangível','Intangível']],'Tangível/Intangível')}${sel('aclass',fc,CLASSIF_CONTAB.map(c=>[c,c]),'Classificação contabilística')}${sel('aest',fe,ESTADOS_ATIVO,'Todos os estados')}
+    ${pode?`<button class="btn btn-primary btn-sm" onclick="editAtivo()">+ Novo activo</button>`:''}</div></div>
+    ${tableShell(['Código','Tipo','Descrição','Classif. contabilística','Referência','Compra','Inventário','Uso','Localização','Qtd','Preço','Valor','Estado','Acções'],rows,{emptyMsg:'Nenhum activo registado.'})}</div>`;
+}
+function editAtivo(id){
+  const a=id?state.ativos.find(x=>x.id===id):{};
+  openFormModal({title:id?`Editar activo ${a.codigo}`:'Novo activo',wide:true,fields:[
+    {key:'tipo',label:'Classificação',type:'select',required:true,half:true,options:['Tangível','Intangível']},
+    {key:'classificacao',label:'Classificação contabilística',type:'select',required:true,half:true,options:CLASSIF_CONTAB},
+    {key:'descricao',label:'Descrição',required:true},{key:'referencia',label:'Referência / código do fabricante ou contabilístico',half:true},{key:'localizacao',label:'Localização',half:true},
+    {key:'dataCompra',label:'Data de compra',type:'date',half:true},{key:'dataUso',label:'Data de início de uso',type:'date',half:true},{key:'dataInventario',label:'Data do inventário actualizado',type:'date',half:true},
+    {key:'qtd',label:'Quantidade',type:'number',step:'1',required:true,half:true},{key:'preco',label:'Preço unitário (MT)',type:'number',step:'0.01',required:true,half:true},
+    {key:'estado',label:'Estado',type:'select',options:ESTADOS_ATIVO}],
+    initial:id?a:{tipo:'Tangível',qtd:1,estado:'ativo',dataInventario:todayISO()},
+    onSubmit:async(d)=>{ const o={tipo:d.tipo,classificacao:d.classificacao,descricao:d.descricao.trim(),referencia:d.referencia||'',localizacao:d.localizacao||'',dataCompra:d.dataCompra||'',dataUso:d.dataUso||'',dataInventario:d.dataInventario||'',qtd:Number(d.qtd||0),preco:Number(d.preco||0),estado:d.estado||'ativo'};
+      if(id) await db.collection('ativos').doc(id).update(o);
+      else{ const {n,numero}=await proximoNumero('ativo','AT',4); await db.collection('ativos').add({...o,codigo:numero,seq:n,criadoEm:new Date().toISOString()}); }
+      toast('Activo guardado.','ok'); }});
+}
+function inventariarAtivo(id){ db.collection('ativos').doc(id).update({dataInventario:todayISO()}).then(()=>toast('Inventário actualizado para hoje.','ok')); }
+
 
 /* =================================================================
    21. CONFIGURAÇÕES  (apenas Director)
@@ -3028,6 +4359,9 @@ function renderConfigLegal(){
       <div class="field"><label>INSS — Entidade Patronal (%)</label><input id="cfg-inss-ent" type="number" step="0.1" value="${(l.inssEntidade*100).toFixed(1)}"></div>
     </div>
     <div class="field"><label>Dedução Pessoal Mensal para IRPS (MT)</label><input id="cfg-deducao" type="number" value="${l.deducaoPessoalMensal}"></div>
+    <div class="field-row"><div class="field"><label>Horas normais por mês</label><input id="cfg-hmes" type="number" value="${l.horasPorMes||208}"></div>
+    <div class="field"><label>Horas extras — adicional 1 (%)</label><input id="cfg-he1" type="number" value="${l.heExtraPct1??50}"></div>
+    <div class="field"><label>Horas extras — adicional 2 (%)</label><input id="cfg-he2" type="number" value="${l.heExtraPct2??100}"></div></div>
     <p class="faint">Tabela de IRPS (mensal) actualmente configurada: ${l.irpsTable.map(e=>`até ${e.ate===Infinity?'∞':fmtMZN(e.ate)} — ${(e.taxa*100).toFixed(0)}%`).join(' · ')}</p>
     <button class="btn btn-primary" onclick="guardarConfigLegal()">Guardar</button>
   </div>`;
@@ -3036,7 +4370,10 @@ async function guardarConfigLegal(){
   const data = {...state.legal,
     inssEmpregado:Number(document.getElementById('cfg-inss-emp').value)/100,
     inssEntidade:Number(document.getElementById('cfg-inss-ent').value)/100,
-    deducaoPessoalMensal:Number(document.getElementById('cfg-deducao').value)};
+    deducaoPessoalMensal:Number(document.getElementById('cfg-deducao').value),
+    horasPorMes:Number(document.getElementById('cfg-hmes').value||208),
+    heExtraPct1:Number(document.getElementById('cfg-he1').value||50),
+    heExtraPct2:Number(document.getElementById('cfg-he2').value||100)};
   await db.collection('config').doc('legal').set(data,{merge:true});
   state.legal = data;
   toast("Parâmetros legais actualizados.","ok");
@@ -3163,10 +4500,10 @@ async function executarResetSistema(pass){
       snap = await db.collection(col).get();
     }
   };
-  for(const col of COLLECTIONS) await wipe(col);
+  for(const col of COLLECTIONS.concat(COLLECTIONS_FIN,COLLECTIONS_SERV,COLLECTIONS_RH)) await wipe(col);
   await wipe('users', user.uid);                 // todos os outros utilizadores
   // Apaga documentos de configuração
-  for(const id of ['school','legal','descontos','encargos']){
+  for(const id of ['school','legal','descontos','encargos','niveis','financeiro','contadores']){
     try{ await db.collection('config').doc(id).delete(); }catch(e){}
   }
 
