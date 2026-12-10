@@ -703,6 +703,7 @@ function colecoesDoPerfil(role){
   let c = COLLECTIONS.slice();
   if(role==='diretor'||role==='financeiro') c = c.concat(COLLECTIONS_FIN);
   if(role==='diretor'||role==='financeiro'||role==='secretaria') c = c.concat(COLLECTIONS_SERV);
+  if(role==='secretaria') c.push('requisicoes');   // a Secretaria elabora requisições (não verifica, não aprova, não paga)
   if(role==='diretor'||role==='financeiro'||role==='rh') c = c.concat(COLLECTIONS_RH);
   return c;
 }
@@ -764,7 +765,8 @@ const NAV_BY_ROLE = {
     {sec:"Recursos Humanos",items:[["funcionarios","👥","Funcionários"],["contratos","📄","Contratos"],["assiduidade","🕒","Assiduidade"],["adiantamentos","💰","Adiantamentos"],["folha","🧾","Folha de Salário"],["relatorios","📑","Listas / Relatórios"]]}
   ],
   secretaria:[
-    {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"],["servicos","🛍️","Serviços & Produtos"],["relatorios","📑","Listas / Relatórios"]]}
+    {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"],["servicos","🛍️","Serviços & Produtos"],["relatorios","📑","Listas / Relatórios"]]},
+    {sec:"Compras",items:[["requisicoes","📋","Requisições"]]}
   ],
   pedagogico:[
     {sec:"Pedagógico",items:[["pedagogico","📚","Turmas & Alocação"],["alunos","🧒","Alunos"],["assiduidade","🕒","Assiduidade Educadores"],["relatorios","📑","Listas / Relatórios"]]}
@@ -835,7 +837,7 @@ function navigate(view,params){
 
 const TITLES = {dashboard:"Dashboard",alunos:"Alunos",matriculas:"Matrículas",mensalidades:"Mensalidades",
   funcionarios:"Funcionários",contratos:"Contratos",assiduidade:"Assiduidade",adiantamentos:"Adiantamentos",
-  folha:"Folha de Salário",pedagogico:"Módulo Pedagógico",professor:"Minhas Turmas",financeiro:"Financeiro",servicos:"Serviços & Produtos",relatorios:"Listas / Relatórios",config:"Configurações"};
+  folha:"Folha de Salário",pedagogico:"Módulo Pedagógico",professor:"Minhas Turmas",financeiro:"Financeiro",servicos:"Serviços & Produtos",requisicoes:"Requisições",relatorios:"Listas / Relatórios",config:"Configurações"};
 
 function allowedViewsForRole(role){
   const secs = NAV_BY_ROLE[role]||[];
@@ -864,7 +866,7 @@ function render(){
     dashboard:renderDashboard, alunos:renderAlunos, matriculas:renderMatriculas, mensalidades:renderMensalidades,
     funcionarios:renderFuncionarios, contratos:renderContratos, assiduidade:renderAssiduidade,
     adiantamentos:renderAdiantamentos, folha:renderFolha, pedagogico:renderPedagogico,
-    professor:renderProfessorArea, financeiro:renderFinanceiro, servicos:renderServicos, relatorios:renderRelatorios, config:renderConfig
+    professor:renderProfessorArea, financeiro:renderFinanceiro, servicos:renderServicos, requisicoes:renderRequisicoesPag, relatorios:renderRelatorios, config:renderConfig
   };
   const fn = renderers[state.view];
   docInfoAtual = null;
@@ -2921,7 +2923,7 @@ function editNovoFundo(){
   });
 }
 function editFundoReforco(id){
-  const f=state.fundos.find(x=>x.id===id);
+  const f=state.fundos.find(x=>x.id===id); if(!f){ toast('Fundo não encontrado.','err'); return; }
   openFormModal({
     title:'Reforçar '+f.nome,
     fields:[
@@ -2935,7 +2937,7 @@ function editFundoReforco(id){
   });
 }
 function editFundoUso(id){
-  const f=state.fundos.find(x=>x.id===id); const saldo=saldoDoFundo(id);
+  const f=state.fundos.find(x=>x.id===id); if(!f){ toast('Fundo não encontrado.','err'); return; } const saldo=saldoDoFundo(id);
   openFormModal({
     title:`Utilização — ${f.nome} (saldo ${fmtMZN(saldo)})`,
     fields:[
@@ -2958,7 +2960,7 @@ function editFundoUso(id){
   });
 }
 function editFundoFechar(id){
-  const f=state.fundos.find(x=>x.id===id); const saldo=saldoDoFundo(id);
+  const f=state.fundos.find(x=>x.id===id); if(!f){ toast('Fundo não encontrado.','err'); return; } const saldo=saldoDoFundo(id);
   openFormModal({
     title:'Devolver saldo e fechar — '+f.nome,
     fields:[
@@ -3216,25 +3218,35 @@ function renderDespesas(){
     <td>${esc(d.fornecedor||'')}</td><td>${esc(d.nuit||'')}</td><td>${esc(d.documento||'')}</td><td>${q}</td><td>${d.preco!==undefined&&d.preco!==''?fmtMZN(d.preco):''}</td>
     <td>${fmtMZN(d.valor)}</td><td>${celMT(d.valorSemIva)}</td><td>${celMT(d.ivaDedutivel)}</td><td>${esc(d.utilizador||'')}</td>
     <td><span class="badge ${d.estado==='pago'?'badge-ok':'badge-warn'}">${d.estado==='pago'?'Paga':'Pendente'}</span></td>
-    <td class="row-actions"><button class="btn btn-danger btn-sm" onclick="deleteDoc('despesas','${d.id}','despesa')">Remover</button></td></tr>`; }).join('');
+    <td class="row-actions" style="white-space:nowrap;">${canEditModule('diretor')?`<button class="btn btn-outline btn-sm" onclick="editDespesa('${d.id}')">Editar</button> `:''}<button class="btn btn-danger btn-sm" onclick="deleteDoc('despesas','${d.id}','despesa')">Remover</button></td></tr>`; }).join('');
   return `<div class="grid-cols cols-4" style="margin-bottom:16px;">
     <div class="kpi"><div class="lbl">Total de Despesas Pagas</div><div class="val">${fmtMZN(total)}</div></div>
     <div class="kpi"><div class="lbl">Valor sem IVA justificável</div><div class="val">${fmtMZN(semIva)}</div></div>
     <div class="kpi"><div class="lbl">IVA dedutível</div><div class="val">${fmtMZN(ivaD)}</div></div></div>
   <div class="card"><div class="card-head"><h3>Despesas (${lista.length})</h3>
-    <button class="btn btn-primary btn-sm" onclick="editDespesa()">+ Nova Despesa</button></div>
-    <p class="faint" style="margin-bottom:8px;">As despesas pagas através de uma requisição aparecem aqui linha a linha, com o n.º da requisição. O valor sem IVA e o IVA dedutível só são calculados quando há NUIT do fornecedor e n.º do documento.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="novaDespesaComoRequisicao()">+ Nova Despesa (via requisição)</button>
+    ${canEditModule('diretor')?`<button class="btn btn-outline btn-sm" onclick="editDespesa()">Registo directo (Director)</button>`:''}</div></div>
+    <p class="faint" style="margin-bottom:8px;">Uma nova despesa nasce como requisição (elaborada → verificada → aprovada → paga) e só entra aqui, linha a linha, depois de paga. As despesas pagas através de uma requisição aparecem aqui linha a linha, com o n.º da requisição. O valor sem IVA e o IVA dedutível só são calculados quando há NUIT do fornecedor e n.º do documento.</p>
     ${tableShell(["Requisição","Data","Período","Descrição detalhada","Produto","Classificação","Unidade de medida","Fornecedor","NUIT","Documento","Quantidade","Preço","Valor","Valor sem IVA justificável","IVA dedutível","Utilizador","Estado","Acções"], rows, {emptyMsg:"Nenhuma despesa registada."})}</div>`;
 }
-function editDespesa(){
+function novaDespesaComoRequisicao(){
+  if(!canEditModule('diretor','financeiro')){ toast('Sem permissão.','err'); return; }
+  editRequisicao();
+}
+function editDespesa(id){
+  if(!canEditModule('diretor')){ toast('Só o Director pode registar ou editar despesas directamente. Use uma requisição.','err'); return; }
+  const d = id? state.despesas.find(x=>x.id===id) : null;
+  if(id && !d){ toast('Despesa não encontrada.','err'); return; }
+  const classAtual = d? (d.classificacao||d.categoria||'') : '';
+  const opsClass = [['','— Seleccionar —'],...CLASSIF_DESP, ...((classAtual && !CLASSIF_DESP.includes(classAtual))?[classAtual]:[])];
   openFormModal({
-    title:"Nova Despesa", wide:true,
+    title: id? "Editar Despesa" : "Registo directo de despesa", wide:true,
     fields:[
       {key:'requisicaoNumero',label:'Requisição (n.º, se existir)',half:true},
       {key:'data',label:'Data',type:'date',required:true,half:true},
       {key:'descricao',label:'Descrição detalhada',required:true},
       {key:'produto',label:'Produto',half:true},
-      {key:'classificacao',label:'Classificação',type:'select',required:true,half:true,options:[['','— Seleccionar —'],...CLASSIF_DESP]},
+      {key:'classificacao',label:'Classificação',type:'select',required:true,half:true,options:opsClass},
       {key:'unidade',label:'Unidade de medida',type:'select',half:true,options:UNIDADES_DESP},
       {key:'fornecedor',label:'Fornecedor',half:true},
       {key:'nuit',label:'NUIT do fornecedor',half:true},
@@ -3245,16 +3257,25 @@ function editDespesa(){
       {key:'formaPagamento',label:'Forma de Pagamento',type:'select',options:FORMAS_PAGAMENTO,half:true},
       {key:'estado',label:'Estado',type:'select',half:true,options:[['pago','Paga'],['pendente','Pendente']]}
     ],
-    initial:{data:todayISO(),ivaTaxa:'0',estado:'pago',formaPagamento:'Numerário',unidade:'Unidade',quantidade:1},
+    initial: d? {requisicaoNumero:d.requisicaoNumero||d.requisicao||'',data:d.data||todayISO(),descricao:d.descricao||'',produto:d.produto||'',classificacao:classAtual,unidade:d.unidade||'Unidade',
+      fornecedor:d.fornecedor||'',nuit:d.nuit||'',documento:d.documento||'',quantidade:(d.quantidade!==undefined&&d.quantidade!=='')?d.quantidade:1,
+      preco:(d.preco!==undefined&&d.preco!=='')?d.preco:d.valor,ivaTaxa:String(Number(d.ivaTaxa||0)),formaPagamento:d.formaPagamento||'Numerário',estado:d.estado||'pago'}
+      : {data:todayISO(),ivaTaxa:'0',estado:'pago',formaPagamento:'Numerário',unidade:'Unidade',quantidade:1},
+    submitLabel: id?'Guardar alterações':'Registar',
     onSubmit: async(data)=>{
       const quantidade=Number(data.quantidade||0), preco=Number(data.preco||0), valor=r2(quantidade*preco);
       if(!(valor>0)) throw new Error('O valor (quantidade × preço) tem de ser maior que zero.');
-      if(data.estado==='pago' && contaDaForma(data.formaPagamento)==='caixa'){ const sc=saldosAte(); if(valor>sc.caixa+0.004) throw new Error('Saldo insuficiente em caixa: '+fmtMZN(sc.caixa)+'. Use outra forma de pagamento ou registe antes um levantamento.'); }
-      if(data.estado==='pago' && contaDaForma(data.formaPagamento)==='banco'){ const sb=saldosAte(); if(valor>sb.banco+0.004) throw new Error('Saldo insuficiente no banco: '+fmtMZN(sb.banco)+'.'); }
+      if(data.estado==='pago'){
+        const conta=contaDaForma(data.formaPagamento), sd=saldosAte();
+        // ao editar, o valor antigo (se estava pago na mesma conta) volta a ficar disponível
+        const devolve = (d && d.estado==='pago' && contaDaForma(d.formaPagamento)===conta)? Number(d.valor||0) : 0;
+        if(valor>sd[conta]+devolve+0.004) throw new Error('Saldo insuficiente em '+contaNome(conta).toLowerCase()+': '+fmtMZN(sd[conta]+devolve)+'. Use outra forma de pagamento ou registe antes um levantamento.');
+      }
       const iv=calcIvaDesp(valor,data.ivaTaxa,data.nuit,data.documento);
-      await db.collection('despesas').add({...data,quantidade,preco,valor,categoria:data.classificacao,periodo:periodoDe(data.data),ivaTaxa:Number(data.ivaTaxa||0),
-        valorSemIva:iv.valorSemIva,ivaDedutivel:iv.ivaDedutivel,utilizador:state.nomeUtilizador||'',criadoEm:new Date().toISOString()});
-      toast("Despesa registada.","ok"); }
+      const doc={...data,quantidade,preco,valor,categoria:data.classificacao,periodo:periodoDe(data.data),ivaTaxa:Number(data.ivaTaxa||0),valorSemIva:iv.valorSemIva,ivaDedutivel:iv.ivaDedutivel};
+      if(id){ await db.collection('despesas').doc(id).update({...doc,editadoPor:state.nomeUtilizador||'',editadoEm:new Date().toISOString()}); toast("Despesa actualizada.","ok"); }
+      else { await db.collection('despesas').add({...doc,utilizador:state.nomeUtilizador||'',criadoEm:new Date().toISOString()}); toast("Despesa registada.","ok"); }
+    }
   });
 }
 
@@ -3422,8 +3443,16 @@ const DEPARTAMENTOS = ['Sector Pedagógico','Administração','Direção','Manut
 const ESTADOS_REQ = {elaborada:['badge-gray','Elaborada'],verificada:['badge-info','Verificada'],aprovada:['badge-ok','Aprovada'],rejeitada:['badge-danger','Rejeitada'],paga:['badge-ok','Paga']};
 function totalReq(r){ return r2((r.itens||[]).reduce((s,i)=>s+Number(i.valor||0),0)); }
 function quando(iso){ return iso? fmtDate(String(iso).slice(0,10)) : ''; }
+function renderRequisicoesPag(){ return renderNecessidades(); }
+// Quem pode alterar uma requisição: Director/Financeiro até à aprovação ou rejeição; a Secretaria só as suas, enquanto estão Elaboradas
+function podeEditarReq(r){
+  if(!r) return false;
+  if(canEditModule('diretor','financeiro')) return reqEditavel(r);
+  if(state.role==='secretaria') return r.estado==='elaborada' && !!state.user && r.criadoPorUid===state.user.uid;
+  return false;
+}
 function renderNecessidades(){
-  const pode = canEditModule('diretor','financeiro'), dir = canEditModule('diretor');
+  const pode = canEditModule('diretor','financeiro'), dir = canEditModule('diretor'), sec = state.role==='secretaria';
   const fe = state.viewParams.festado||'', fd = state.viewParams.fdep||'';
   const todas = state.requisicoes.slice().sort((a,b)=>Number(b.seq||0)-Number(a.seq||0));
   const lista = todas.filter(r=>(!fe||r.estado===fe)&&(!fd||r.departamento===fd));
@@ -3438,7 +3467,7 @@ function renderNecessidades(){
       <td>${(r.itens||[]).length}</td><td><b>${fmtMZN(totalReq(r))}</b></td><td><span class="badge ${b[0]}">${b[1]}</span></td><td>${fluxo}</td>
       <td class="row-actions" style="white-space:nowrap;">
         <button class="btn btn-outline btn-sm" onclick="verRequisicao('${r.id}')">Ver / Imprimir</button>
-        ${pode&&reqEditavel(r)?`<button class="btn btn-outline btn-sm" onclick="editRequisicao('${r.id}')">Editar</button>`:''}
+        ${podeEditarReq(r)?`<button class="btn btn-outline btn-sm" onclick="editRequisicao('${r.id}')">Editar</button>`:''}
         ${pode&&r.estado==='elaborada'?`<button class="btn btn-primary btn-sm" onclick="verificarRequisicao('${r.id}')">Verificar</button>`:''}
         ${dir&&r.estado==='verificada'?`<button class="btn btn-ok btn-sm" onclick="aprovarRequisicao('${r.id}')">Aprovar</button>`:''}
         ${((pode&&r.estado==='elaborada')||(dir&&r.estado==='verificada'))?`<button class="btn btn-danger btn-sm" onclick="rejeitarRequisicao('${r.id}')">Rejeitar</button>`:''}
@@ -3446,16 +3475,16 @@ function renderNecessidades(){
         ${dir&&r.estado!=='paga'?`<button class="btn btn-danger btn-sm" onclick="deleteDoc('requisicoes','${r.id}','${esc(r.numero)}')">Remover</button>`:''}
       </td></tr>`;
   }).join('');
-  const sel = (id,val,opts,ph)=>`<select onchange="navigate('financeiro',{...state.viewParams,tab:'necessidades',${id}:this.value})" style="width:auto;"><option value="">${ph}</option>${opts.map(([v,l])=>`<option value="${esc(v)}" ${val===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  const sel = (id,val,opts,ph)=>`<select onchange="navigate(state.view,{...state.viewParams,tab:'necessidades',${id}:this.value})" style="width:auto;"><option value="">${ph}</option>${opts.map(([v,l])=>`<option value="${esc(v)}" ${val===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
   return `<div class="grid-cols cols-4" style="margin-bottom:14px;">
     <div class="kpi"><div class="lbl">Elaboradas</div><div class="val">${cont('elaborada')}</div><div class="sub">por verificar</div></div>
     <div class="kpi"><div class="lbl">Verificadas</div><div class="val">${cont('verificada')}</div><div class="sub">por aprovar</div></div>
     <div class="kpi"><div class="lbl">Aprovadas</div><div class="val">${cont('aprovada')}</div><div class="sub">por pagar</div></div>
-    <div class="kpi"><div class="lbl">Valor por pagar</div><div class="val">${fmtMZN(todas.filter(r=>r.estado==='aprovada').reduce((s,r)=>s+totalReq(r),0))}</div></div></div>
+    ${sec?'':`<div class="kpi"><div class="lbl">Valor por pagar</div><div class="val">${fmtMZN(todas.filter(r=>r.estado==='aprovada').reduce((s,r)=>s+totalReq(r),0))}</div></div>`}</div>
   <div class="card"><div class="card-head"><h3>Requisições (${lista.length})</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">${sel('festado',fe,Object.entries(ESTADOS_REQ).map(([k,v])=>[k,v[1]]),'Todos os estados')}${sel('fdep',fd,DEPARTAMENTOS.map(d=>[d,d]),'Todos os departamentos')}
-    ${pode?`<button class="btn btn-primary btn-sm" onclick="editRequisicao()">+ Nova Requisição</button>`:''}</div></div>
-    <p class="faint" style="margin-bottom:8px;">Fluxo: quem elabora → quem verifica → quem aprova (Director) → pagamento (gera as linhas de despesa e sai do caixa/banco). O Financeiro pode editar uma requisição enquanto não for aprovada nem rejeitada.</p>
+    ${(pode||sec)?`<button class="btn btn-primary btn-sm" onclick="editRequisicao()">+ Nova Requisição</button>`:''}</div></div>
+    <p class="faint" style="margin-bottom:8px;">Fluxo: quem elabora → quem verifica → quem aprova (Director) → pagamento (gera as linhas de despesa e sai do caixa/banco). O Financeiro pode editar uma requisição enquanto não for aprovada nem rejeitada.${sec?' A Secretaria elabora requisições e pode corrigir as suas enquanto estão "Elaboradas"; a verificação, a aprovação (só o Director) e o pagamento não lhe pertencem.':''}</p>
     ${tableShell(["Requisição / Data","Departamento","Utilizador (requisita)","Fornecedor","Itens","Total","Estado","Elaboração / Verificação / Aprovação","Acções"], rows, {emptyMsg:"Nenhuma requisição emitida."})}</div>`;
 }
 const reqSelOpts = (lista,v,ph)=>(ph?`<option value="">${ph}</option>`:'')+lista.map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('');
@@ -3480,7 +3509,7 @@ function reqAddLinha(){ document.getElementById('req-itens').insertAdjacentHTML(
 const reqEditavel = r => !!r && (r.estado==='elaborada'||r.estado==='verificada');
 function editRequisicao(id){
   const r = id? state.requisicoes.find(x=>x.id===id) : {};
-  if(id && !reqEditavel(r)){ toast('Esta requisição já foi '+((ESTADOS_REQ[r.estado]||[0,r.estado])[1]).toLowerCase()+' e não pode ser editada.','err'); return; }
+  if(id && !podeEditarReq(r)){ toast('Esta requisição já foi '+((ESTADOS_REQ[r.estado]||[0,r.estado])[1]).toLowerCase()+' e não pode ser editada.','err'); return; }
   const itens = (r.itens&&r.itens.length)? r.itens : [{descricao:'',qtd:1,preco:0}];
   const nomes = state.funcionarios.filter(f=>f.estado!=='inativo').map(f=>f.nome).sort();
   openModal(`<div class="modal-head"><h3>${id?'Editar requisição '+esc(r.numero):'Nova requisição'}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
@@ -3503,7 +3532,8 @@ function editRequisicao(id){
 async function guardarRequisicao(id){
   const g = i=>document.getElementById(i).value.trim();
   const atual = id? state.requisicoes.find(x=>x.id===id) : null;
-  if(id && !reqEditavel(atual)){ toast('Esta requisição já foi aprovada, rejeitada ou paga e não pode ser editada.','err'); closeModal(); return; }
+  if(id && !podeEditarReq(atual)){ toast('Esta requisição não pode ser editada (já foi verificada, aprovada, rejeitada ou paga, ou não é sua).','err'); closeModal(); return; }
+  if(!id && !canEditModule('diretor','financeiro','secretaria')){ toast('Sem permissão para criar requisições.','err'); return; }
   const itens = [...document.querySelectorAll('#req-itens tr')].map(tr=>{
     const qtd=Number(tr.querySelector('.rq-qtd').value||0), preco=Number(tr.querySelector('.rq-preco').value||0), desc=tr.querySelector('.rq-desc').value.trim();
     return {produto:tr.querySelector('.rq-prod').value.trim()||desc.slice(0,40), classificacao:tr.querySelector('.rq-classif').value, unidade:tr.querySelector('.rq-unid').value||'Unidade',
@@ -3522,7 +3552,7 @@ async function guardarRequisicao(id){
       toast(atual.estado==='verificada'?'Requisição actualizada. Voltou a "Elaborada" e precisa de nova verificação.':'Requisição actualizada.','ok');
     }else{
       const {n,numero} = await proximoNumero('requisicao','REQ',4);
-      await db.collection('requisicoes').add({...base,numero,seq:n,estado:'elaborada',elaboradoPor:state.nomeUtilizador||'',elaboradoEm:new Date().toISOString()});
+      await db.collection('requisicoes').add({...base,numero,seq:n,estado:'elaborada',elaboradoPor:state.nomeUtilizador||'',criadoPorUid:(state.user&&state.user.uid)||'',elaboradoEm:new Date().toISOString()});
       toast(`Requisição ${numero} criada.`,'ok');
     }
     closeModal();
@@ -4052,7 +4082,7 @@ function renderFolha(){
     ${tableShell(["Funcionário","Salário Base","Subsídios","Horas Extras","Bruto","INSS","IRPS","Faltas","Adiantamentos","Líquido","Acções"], rows, {emptyMsg:"Nenhum funcionário activo."})}</div>`;
 }
 function editVariaveisFolha(funcId,mes,ano){
-  const f=state.funcionarios.find(x=>x.id===funcId); const v=variaveisDe(funcId,mes,ano); const l=state.legal||DEFAULT_LEGAL;
+  const f=state.funcionarios.find(x=>x.id===funcId); if(!f){ toast('Funcionário não encontrado.','err'); return; } const v=variaveisDe(funcId,mes,ano); const l=state.legal||DEFAULT_LEGAL;
   openFormModal({title:`Subsídios e horas extras — ${f.nome} (${MESES[mes]}/${ano})`,
     fields:[
       {key:'horasExtras50',label:`Horas extras a +${l.heExtraPct1??50}% (dias úteis)`,type:'number',step:'0.5',half:true},
