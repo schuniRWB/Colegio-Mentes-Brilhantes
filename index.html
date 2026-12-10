@@ -409,7 +409,8 @@ const DEFAULT_LEGAL = {
 const DEFAULT_DESCONTOS = {
   multaAtrasoPct:15, diaAberturaPagamento:20, diaLimitePagamento:5,
   irmaosMinQtd:3, irmaosPercentual:10,
-  adiantamentoMinMeses:2, adiantamentoPercentual:5
+  adiantamentoMinMeses:2, adiantamentoPercentual:5,
+  valorMeioTurno:2500, horaFimMeioTurno:'12:00'
 };
 
 /* ---------------------------------------------------------------
@@ -1197,12 +1198,14 @@ function renderAlunos(){
     const t=alunoTurma(a), mat=matriculaMaisRecente(a.id);
     const matBadge = mat? `<span class="badge ${String(mat.anoLectivo)===ano?'badge-ok':'badge-warn'}">Matrícula ${esc(mat.anoLectivo)}</span>` : '<span class="badge badge-gray">Sem matrícula</span>';
     return `<tr>
-      <td><b>${esc(a.nome)}</b><div class="faint">${fmtDate(a.dataNascimento)}</div></td>
+      <td><b>${esc(a.nome)}</b><div class="faint">${fmtDate(a.dataNascimento)}</div>${resumoBeneficios(a)?`<div><span class="badge badge-info">${esc(resumoBeneficios(a))}</span></div>`:''}</td>
       <td>${esc(nivelDoAluno(a)||'—')}<div class="faint">${esc(turmaLabel(t))}</div></td>
       <td>${esc(a.encarregadoNome||'—')}<div class="faint">${esc(a.encarregadoContacto||'')}</div></td>
       <td>${matBadge}<div style="margin-top:3px;"><span class="badge ${a.estado==='inativo'?'badge-gray':'badge-ok'}">${a.estado==='inativo'?'Inactivo':'Activo'}</span></div></td>
       <td class="row-actions">
         ${mat?`<button class="btn btn-outline btn-sm" onclick="imprimirProcesso('${a.id}')">📁 Processo</button>`:''}
+        ${canEditModule('diretor','pedagogico')?`<button class="btn btn-outline btn-sm" onclick="editTurnoAluno('${a.id}')">Turno: ${turnoDe(a)==='meio'?'Meio':'Inteiro'}</button>`:''}
+        ${state.role==='diretor'?`<button class="btn btn-outline btn-sm" onclick="editBeneficiosAluno('${a.id}')">Desconto / Bolsa</button>`:''}
         ${canEdit?`<button class="btn btn-outline btn-sm" onclick="editAluno('${a.id}')">Editar</button>
         <button class="btn btn-danger btn-sm" onclick="deleteDoc('alunos','${a.id}','${esc(a.nome)}')">Remover</button>`:''}
       </td></tr>`;
@@ -1530,6 +1533,13 @@ function abrirFormMatricula(alunoId){
     {key:'nivel',label:'Classe / nível a frequentar',type:'select',required:true,options:[['','— Seleccionar —'],...getNiveis()],help:nivelAnt?`Classe no ano anterior: ${nivelAnt}`:''},
     {key:'turmaId',label:'Turma (opcional — o Pedagógico pode atribuir depois)',type:'select',options:[['','— Atribuir depois —'],...state.turmas.map(t=>[t.id,turmaLabel(t)])]},
     ...camposFicha(),
+    ...(state.role==='diretor'?[
+      {type:'section',label:'Turno e bolsa (só o Director define)'},
+      {key:'turno',label:'Turno',type:'select',half:true,options:[['integral','Tempo inteiro'],['meio','Meio-turno (termina às 12h, sem almoço)']]},
+      {key:'bolsaTipo',label:'Aluno bolseiro?',type:'select',half:true,options:[['','Não'],['integral','Bolsa integral'],['parcial','Bolsa parcial']]},
+      {key:'bolsaModo',label:'Bolsa parcial — definida em',type:'select',half:true,options:[['pct','Percentagem (%)'],['valor','Valor (MT)']]},
+      {key:'bolsaValor',label:'Valor da bolsa parcial',type:'number',step:'0.01',half:true}
+    ]:[]),
     {type:'section',label:'Pagamento da matrícula'},
     {key:'valorMatricula',label:'Valor (MT)',type:'number',step:'0.01',required:true,half:true},
     {key:'formaPagamento',label:'Forma de pagamento',type:'select',half:true,options:FORMAS_PAGAMENTO},
@@ -1539,7 +1549,7 @@ function abrirFormMatricula(alunoId){
     title: renov ? `Renovação de matrícula — ${a.nome}` : (alunoId?`Matrícula — ${a.nome}`:'Nova matrícula (aluno novo)'),
     wide:true, fields,
     submitLabel: renov?'Renovar e imprimir ficha':'Matricular e imprimir ficha',
-    initial:{...a, turmaId:'', nivel:'', alergias:a.alergias||'nao', anoLectivo:ano, dataMatricula:todayISO(),
+    initial:{...a, turno:turnoDe(a), bolsaTipo:(a.bolsa&&a.bolsa.tipo)||'', bolsaModo:(a.bolsa&&a.bolsa.modo)||'pct', bolsaValor:(a.bolsa&&a.bolsa.valor)||'', turmaId:'', nivel:'', alergias:a.alergias||'nao', anoLectivo:ano, dataMatricula:todayISO(),
              valorMatricula: renov?enc.matriculaInterno:enc.matriculaExterno, estadoPagamento:'pendente'},
     onSubmit: async (data)=>{
       const dadosAluno = {};
@@ -1559,6 +1569,13 @@ function abrirFormMatricula(alunoId){
           else if(((ant===undefined||ant===null)?'':String(ant))!==((dep===undefined||dep===null)?'':String(dep))) alteracoes.push(`${f.label}: ${sn(ant)} → ${sn(dep)}`);
         });
         await db.collection('alunos').doc(id).update({...dadosAluno, estado:'ativo'});
+      }
+      if(state.role==='diretor'){
+        const bt=data.bolsaTipo||''; const bv=Number(data.bolsaValor||0);
+        if(bt==='parcial'&&!(bv>0)) throw new Error('Indique o valor da bolsa parcial.');
+        const prevB=a.bolsa||{};
+        const upd={turno:data.turno||'integral', bolsa: bt? {tipo:bt,modo:data.bolsaModo||'pct',valor:bv,estado:'ativa',origem:'matricula',obs:prevB.obs||'',atribuidoPor:state.nomeUtilizador||'',atribuidoEm:prevB.atribuidoEm||new Date().toISOString()} : null};
+        await db.collection('alunos').doc(id).update(upd);
       }
       const mat = {alunoId:id, tipo:renov?'renovacao':'nova', anoLectivo:ano, dataMatricula:data.dataMatricula, nivel:data.nivel,
         turmaId:data.turmaId||'', valorMatricula:data.valorMatricula, formaPagamento:data.formaPagamento||'',
@@ -1815,92 +1832,6 @@ function renderMensalidades(){
   </div>
   ${tab==='precos'? renderPrecosTab() : renderMensalidadesLista(canEdit)}`;
 }
-function renderMensalidadesLista(canEdit){
-  const vp = state.viewParams;
-  const mes = vp.mes!==undefined? Number(vp.mes) : new Date().getMonth();
-  const ano = vp.ano!==undefined? Number(vp.ano) : new Date().getFullYear();
-  const lista = state.mensalidades.filter(m=>Number(m.mes)===mes && Number(m.ano)===ano)
-    .sort((a,b)=>{
-      const an=state.alunos.find(x=>x.id===a.alunoId), bn=state.alunos.find(x=>x.id===b.alunoId);
-      return (an?.nome||'').localeCompare(bn?.nome||'');
-    });
-  const totalEsperado = lista.reduce((s,m)=>s+valorComMulta(m),0);
-  const totalPago = lista.reduce((s,m)=>s+Number(m.valorPago||0),0);
-  const d = getDescontos();
-  const rows = lista.map(m=>{
-    const a=state.alunos.find(x=>x.id===m.alunoId);
-    const t = a?alunoTurma(a):null;
-    const atraso = mensalidadeEmAtraso(m);
-    const devido = valorComMulta(m);
-    const saldo = devido-Number(m.valorPago||0);
-    let badge = m.estado==='pago'?['badge-ok','Pago'] : atraso?['badge-danger',`Atrasada +${d.multaAtrasoPct||15}%`] : (Number(m.valorPago||0)>0?['badge-info','Parcial']:['badge-warn','Pendente']);
-    return `<tr>
-      <td><b>${esc(a?a.nome:'—')}</b>${m.descontoIrmaosPct?`<div class="faint">desc. irmãos ${m.descontoIrmaosPct}%</div>`:''}${m.pagoAntecipado?`<div class="faint">pago antecipado</div>`:''}</td>
-      <td>${esc(turmaLabel(t))}</td>
-      <td>${fmtMZN(m.valor)}${atraso?`<div class="faint" style="color:var(--danger)">c/ multa: ${fmtMZN(devido)}</div>`:''}</td>
-      <td>${fmtMZN(m.valorPago||0)}</td>
-      <td><span class="badge ${badge[0]}">${badge[1]}</span></td>
-      <td class="row-actions">
-        ${canEdit && m.estado!=='pago' ? `<button class="btn btn-ok btn-sm" onclick="registarPagamentoMensalidade('${m.id}')">Registar Pagamento</button>`:''}
-        <button class="btn btn-outline btn-sm" onclick="printRecibo('${m.id}')">🖨️ Recibo</button>
-        ${canEdit?`<button class="btn btn-danger btn-sm" onclick="deleteDoc('mensalidades','${m.id}','mensalidade')">Remover</button>`:''}
-      </td></tr>`;
-  }).join('');
-  return `
-  <div class="grid-cols cols-3" style="margin-bottom:16px;">
-    <div class="kpi"><div class="lbl">Total Esperado (c/ multas)</div><div class="val">${fmtMZN(totalEsperado)}</div></div>
-    <div class="kpi"><div class="lbl">Total Recebido</div><div class="val" style="color:var(--ok)">${fmtMZN(totalPago)}</div></div>
-    <div class="kpi"><div class="lbl">Em Falta</div><div class="val" style="color:var(--danger)">${fmtMZN(totalEsperado-totalPago)}</div></div>
-  </div>
-  <div class="card">
-    <div class="card-head">
-      <h3>Mensalidades — ${MESES[mes]} de ${ano}</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select onchange="navigate('mensalidades',{mes:this.value,ano:${ano}})" style="width:auto;">
-          ${MESES.map((m,i)=>`<option value="${i}" ${i===mes?'selected':''}>${m}</option>`).join('')}
-        </select>
-        <select onchange="navigate('mensalidades',{mes:${mes},ano:this.value})" style="width:auto;">
-          ${[ano-1,ano,ano+1].map(y=>`<option value="${y}" ${y===ano?'selected':''}>${y}</option>`).join('')}
-        </select>
-        ${canEdit?`<button class="btn btn-accent btn-sm" onclick="gerarMensalidadesMes(${mes},${ano})">⚡ Gerar do Mês</button>
-        <button class="btn btn-primary btn-sm" onclick="editMensalidadeManual(${mes},${ano})">+ Lançar Manual</button>
-        <button class="btn btn-outline btn-sm" onclick="pagamentoAntecipado()">📅 Pagamento Antecipado</button>`:''}
-      </div>
-    </div>
-    <p class="faint" style="margin-bottom:10px;">Janela normal de pagamento: dia ${d.diaAberturaPagamento||20} do mês corrente ao dia ${d.diaLimitePagamento||5} do mês seguinte. Após essa data aplica-se automaticamente uma multa de ${d.multaAtrasoPct||15}%.</p>
-    ${tableShell(["Aluno","Turma","Valor","Pago","Estado","Acções"], rows, {emptyMsg:"Sem mensalidades lançadas para este mês. Use 'Gerar do Mês'."})}
-  </div>`;
-}
-function gerarMensalidadesMes(mes,ano){
-  openFormModal({
-    title:"Gerar Mensalidades do Mês",
-    fields:[
-      {key:'turmaId',label:'Aplicar apenas a uma turma (opcional)',type:'select',options:[["","Todas as turmas"],...state.turmas.map(t=>[t.id,turmaLabel(t)])]},
-      {key:'valorFallback',label:'Valor a usar se o nível não tiver preço definido (MT)',type:'number',help:'Defina os preços por nível em "Preços & Descontos" para evitar preencher isto sempre.'}
-    ],
-    submitLabel:"Gerar",
-    onSubmit: async(data)=>{
-      let alunosAlvo = state.alunos.filter(a=>a.estado!=='inativo');
-      if(data.turmaId) alunosAlvo = alunosAlvo.filter(a=>a.turmaId===data.turmaId);
-      const existentes = new Set(state.mensalidades.filter(m=>Number(m.mes)===mes&&Number(m.ano)===ano).map(m=>m.alunoId));
-      const batch = db.batch();
-      let count=0, semPreco=0;
-      alunosAlvo.forEach(a=>{
-        if(existentes.has(a.id)) return;
-        const t = alunoTurma(a);
-        const precoBase = getPrecoMensalidade(nivelDoAluno(a)) ?? (data.valorFallback||null);
-        if(!precoBase){ semPreco++; return; }
-        const descIrmaos = descontoIrmaosPercentual(a);
-        const valorFinal = +(precoBase*(1-descIrmaos/100)).toFixed(2);
-        const ref = db.collection('mensalidades').doc();
-        batch.set(ref,{alunoId:a.id, mes, ano, valor:valorFinal, valorBase:precoBase, descontoIrmaosPct:descIrmaos||null, valorPago:0, estado:'pendente', criadoEm:new Date().toISOString()});
-        count++;
-      });
-      await batch.commit();
-      toast(count+" mensalidade(s) gerada(s)."+(semPreco?` ${semPreco} aluno(s) ignorado(s) por falta de preço definido para o nível.`:''),"ok");
-    }
-  });
-}
 function editMensalidadeManual(mes,ano){
   openFormModal({
     title:"Lançar Mensalidade Manual",
@@ -1938,50 +1869,6 @@ function registarPagamentoMensalidade(id){
     }
   });
 }
-function pagamentoAntecipado(){
-  if(!state.alunos.length){ toast("Registe primeiro um aluno.","err"); return; }
-  const now = new Date();
-  openFormModal({
-    title:"Pagamento Antecipado de Mensalidades",
-    fields:[
-      {key:'alunoId',label:'Aluno',type:'select',required:true,options:[["",'— Seleccionar —'],...state.alunos.map(a=>[a.id,a.nome])]},
-      {key:'mesInicio',label:'Mês inicial',type:'select',required:true,options:MESES.map((m,i)=>[i,m]),half:true},
-      {key:'anoInicio',label:'Ano inicial',type:'number',required:true,half:true},
-      {key:'quantidadeMeses',label:'Nº de meses a pagar adiantado (mín. 2)',type:'number',required:true,half:true},
-      {key:'formaPagamento',label:'Forma de Pagamento',type:'select',required:true,options:FORMAS_PAGAMENTO,half:true},
-      {key:'dataPagamento',label:'Data do Pagamento',type:'date',required:true}
-    ],
-    initial:{mesInicio:now.getMonth(),anoInicio:now.getFullYear(),quantidadeMeses:2,dataPagamento:todayISO()},
-    submitLabel:"Registar Pagamento Antecipado",
-    onSubmit: async(data)=>{
-      const qtd = Number(data.quantidadeMeses);
-      if(qtd<2){ throw new Error("A quantidade mínima para pagamento adiantado é 2 mensalidades."); }
-      const aluno = state.alunos.find(a=>a.id===data.alunoId);
-      const turma = alunoTurma(aluno);
-      const precoBase = getPrecoMensalidade(nivelDoAluno(aluno));
-      if(!precoBase){ throw new Error(`Defina primeiro o preço da mensalidade para o nível "${nivelDoAluno(aluno)||'—'}" em Preços & Descontos.`); }
-      const descIrmaos = descontoIrmaosPercentual(aluno);
-      const precoComIrmaos = precoBase*(1-descIrmaos/100);
-      const d = getDescontos();
-      const descAdiant = qtd>=(d.adiantamentoMinMeses||2) ? (d.adiantamentoPercentual||0) : 0;
-      const valorMensalFinal = +(precoComIrmaos*(1-descAdiant/100)).toFixed(2);
-      const batch = db.batch();
-      let mes=Number(data.mesInicio), ano=Number(data.anoInicio);
-      for(let i=0;i<qtd;i++){
-        const existente = state.mensalidades.find(m=>m.alunoId===aluno.id && Number(m.mes)===mes && Number(m.ano)===ano);
-        const payload = {alunoId:aluno.id, mes, ano, valor:valorMensalFinal, valorBase:precoBase,
-          descontoIrmaosPct:descIrmaos||null, descontoAdiantamentoPct:descAdiant||null,
-          valorPago:valorMensalFinal, formaPagamento:data.formaPagamento, dataPagamento:data.dataPagamento,
-          estado:'pago', pagoAntecipado:true};
-        const ref = existente ? db.collection('mensalidades').doc(existente.id) : db.collection('mensalidades').doc();
-        batch.set(ref,payload,{merge:true});
-        mes++; if(mes>11){ mes=0; ano++; }
-      }
-      await batch.commit();
-      toast(`${qtd} mensalidade(s) pagas antecipadamente`+(descAdiant?` com ${descAdiant}% de desconto`:'')+".","ok");
-    }
-  });
-}
 
 /* --- Preços por nível & política de descontos (apenas Director edita) --- */
 function renderPrecosTab(){
@@ -2015,11 +1902,17 @@ function renderPrecosTab(){
         <div class="field"><label>Nº mínimo de meses p/ desconto de adiantamento</label><input id="pd-adiant-meses" type="number" min="2" value="${d.adiantamentoMinMeses}"></div>
         <div class="field"><label>Desconto de adiantamento (%)</label><input id="pd-adiant-pct" type="number" step="0.5" value="${d.adiantamentoPercentual}"></div>
       </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+      <div class="field-row">
+        <div class="field"><label>Mensalidade do meio-turno (MT)</label><input id="pd-meio-valor" type="number" step="0.01" value="${d.valorMeioTurno||2500}"></div>
+        <div class="field"><label>Hora de saída do meio-turno</label><input id="pd-meio-hora" type="time" value="${d.horaFimMeioTurno||'12:00'}"></div>
+      </div>
       <button class="btn btn-primary" onclick="guardarPoliticaDescontos()">Guardar Política</button>
       `:`
       <p>Encarregados com ${d.irmaosMinQtd}+ educandos: <b>${d.irmaosPercentual}% de desconto</b></p>
       <p>Pagamento de ${d.adiantamentoMinMeses}+ mensalidades adiantadas: <b>${d.adiantamentoPercentual}% de desconto</b></p>
       <p>Multa por atraso (após dia ${d.diaLimitePagamento}): <b>${d.multaAtrasoPct}%</b></p>
+      <p>Meio-turno: <b>${fmtMZN(d.valorMeioTurno||2500)}</b> (termina às ${d.horaFimMeioTurno||'12:00'}, sem almoço)</p>
       <p class="faint">Apenas o Director pode alterar esta política.</p>
       `}
     </div>
@@ -2050,10 +1943,12 @@ async function guardarPoliticaDescontos(){
     irmaosMinQtd:Number(document.getElementById('pd-irmaos-qtd').value),
     irmaosPercentual:Number(document.getElementById('pd-irmaos-pct').value),
     adiantamentoMinMeses:Number(document.getElementById('pd-adiant-meses').value),
-    adiantamentoPercentual:Number(document.getElementById('pd-adiant-pct').value)
+    adiantamentoPercentual:Number(document.getElementById('pd-adiant-pct').value),
+    valorMeioTurno:Number(document.getElementById('pd-meio-valor').value||2500),
+    horaFimMeioTurno:document.getElementById('pd-meio-hora').value||'12:00'
   };
   await db.collection('config').doc('descontos').set(data,{merge:true});
-  state.descontos = data;
+  state.descontos = {...getDescontos(), ...data};
   toast("Política de descontos actualizada.","ok");
 }
 function printRecibo(id){
@@ -2065,9 +1960,14 @@ function printRecibo(id){
   const pago = m.estado==='pago';
   const estadoTxt = pago?'PAGO':(mensalidadeEmAtraso(m)?'ATRASADO':'PENDENTE');
   const multa = m.multaAplicada ? ((m.valorComMultaNoPagamento||valorComMulta(m))-Number(m.valor||0)) : 0;
-  const linhas = [`<tr><td>Mensalidade — ${MESES[m.mes]} de ${m.ano}</td><td class="r">${fmtMZN(m.valor)}</td></tr>`];
-  if(m.descontoIrmaosPct) linhas.push(`<tr><td>Desconto por vários educandos (${m.descontoIrmaosPct}%) — já aplicado ao valor acima</td><td class="r">incl.</td></tr>`);
-  else if(m.descontoAdiantamentoPct) linhas.push(`<tr><td>Desconto por pagamento adiantado (${m.descontoAdiantamentoPct}%) — já aplicado ao valor acima</td><td class="r">incl.</td></tr>`);
+  if(m.isento){ toast('Bolsa integral: não é emitido documento fiscal.','err'); return; }
+  const baseR = (m.valorBase!==undefined&&m.valorBase!==null)? Number(m.valorBase) : Number(m.valor||0);
+  const linhas = [`<tr><td>Mensalidade${m.turno==='meio'?' (meio-turno)':''} — ${MESES[m.mes]} de ${m.ano}</td><td class="r">${fmtMZN(baseR)}</td></tr>`];
+  if(m.descontoPct) linhas.push(`<tr><td>Desconto autorizado pela Direcção (${m.descontoPct}%${m.descontoModo==='mes'?', só este mês':''})</td><td class="r">- ${fmtMZN(m.descontoValor||r2(baseR*m.descontoPct/100))}</td></tr>`);
+  if(m.bolsaTipo==='parcial') linhas.push(`<tr><td>Aluno bolseiro — bolsa parcial</td><td class="r">- ${fmtMZN(m.bolsaValor)}</td></tr>`);
+  if(m.descontoIrmaosPct) linhas.push(`<tr><td>Desconto por vários educandos (${m.descontoIrmaosPct}%)</td><td class="r">- ${fmtMZN(r2(baseR*m.descontoIrmaosPct/100))}</td></tr>`);
+  if(m.descontoAdiantamentoPct) linhas.push(`<tr><td>Desconto por pagamento adiantado (${m.descontoAdiantamentoPct}%)</td><td class="r">incl.</td></tr>`);
+  if(m.bolsaTipo==='parcial') linhas.push(`<tr><td><b>Valor a pagar pelo aluno bolseiro</b></td><td class="r"><b>${fmtMZN(m.valor)}</b></td></tr>`);
   if(multa>0) linhas.push(`<tr><td>Multa de atraso</td><td class="r">${fmtMZN(multa)}</td></tr>`);
   const via = (rotulo)=>`<div class="box via">
     ${docHeader('RECIBO','Nº '+esc(numero))}
@@ -3817,6 +3717,21 @@ const RELATORIOS = [
       return {cols:['Aluno','Turma','Idade','Alergias / restrições','Condição de saúde','Alimentos proibidos','Contacto de emergência','Encarregado'],
         rows:l.map(a=>[a.nome,nomeTurmaAluno(a),String(idadeAnos(a.dataNascimento)),a.alergias==='sim'?(a.alergiasQuais||'Sim'):'',a.observacoes||'',a.alimentosProibidos||'',[a.emergenciaNome,a.emergenciaTelefone].filter(Boolean).join(' · '),[a.encarregadoNome,a.encarregadoContacto].filter(Boolean).join(' · ')])};
     }},
+  {id:'beneficios',nome:'Lista de Bolseiros, Descontos e Meio-turno',grupo:'Financeiro',roles:['diretor','financeiro','secretaria','pedagogico'],
+    filtros:[FILTRO.turma,{k:'tipo',l:'Mostrar',tipo:'sel',opts:[['todos','Todos com benefício ou meio-turno'],['bolsa','Só bolseiros'],['desconto','Só com desconto'],['meio','Só meio-turno']]}],
+    gerar:p=>{
+      const now=new Date(), mes=now.getMonth(), ano=now.getFullYear();
+      const l=state.alunos.filter(a=>a.estado!=='inativo'&&(!p.turma||a.turmaId===p.turma)).filter(a=>{
+        const b=a.bolsa&&a.bolsa.tipo, d=a.desconto&&Number(a.desconto.pct)>0, m=turnoDe(a)==='meio';
+        if(p.tipo==='bolsa') return !!b; if(p.tipo==='desconto') return !!d; if(p.tipo==='meio') return m; return b||d||m; }).sort((a,b)=>a.nome.localeCompare(b.nome));
+      return {cols:['Aluno','Turma','Turno','Bolsa','Desconto do Director','Valor normal','A pagar este mês','Autorizado por'],
+        rows:l.map(a=>{ const c=calcMensalidadeAluno(a,mes,ano); const b=a.bolsa, d=a.desconto;
+          return [a.nome,nomeTurmaAluno(a),turnoDe(a)==='meio'?'Meio-turno (até '+horaFimMeioTurno()+')':'Tempo inteiro',
+            b&&b.tipo?`${b.tipo}${b.tipo==='parcial'?(b.modo==='pct'?' '+b.valor+'%':' '+fmtMZN(b.valor)):''}${b.estado==='suspensa'?' (suspensa)':''}`:'',
+            d&&Number(d.pct)>0?`${d.pct}% ${d.modo==='mes'?'('+MESES[d.mes]+'/'+d.ano+')':'(permanente)'}${d.estado==='suspenso'?' — suspenso':''}`:'',
+            c?fmtMZN(c.base):'—',c?fmtMZN(c.valor):'—',[(b&&b.atribuidoPor),(d&&d.autorizadoPor)].filter(Boolean).join(' / ')]; }),
+        sub:'Valores calculados para '+MESES[mes]+'/'+ano};
+    }},
   {id:'nominal',nome:'Lista Nominal de Alunos',grupo:'Académico',roles:['diretor','secretaria','pedagogico'],filtros:[FILTRO.turma],
     gerar:p=>{
       const turmas=state.turmas.filter(t=>!p.turma||t.id===p.turma).sort((a,b)=>getNiveis().indexOf(a.nivel)-getNiveis().indexOf(b.nivel)||a.nome.localeCompare(b.nome)); const rows=[];
@@ -4316,6 +4231,265 @@ function editAtivo(id){
 }
 function inventariarAtivo(id){ db.collection('ativos').doc(id).update({dataInventario:todayISO()}).then(()=>toast('Inventário actualizado para hoje.','ok')); }
 
+
+/* =================================================================
+   30. DESCONTOS, BOLSAS E MEIO-TURNO (mensalidades)
+   Desconto e bolsa: só o Director. Turno: Director e Pedagógico.
+================================================================== */
+const MES_ABS = (m,a)=>Number(a)*12+Number(m);
+function turnoDe(a){ return a && a.turno==='meio' ? 'meio' : 'integral'; }
+function valorMeioTurno(){ const v=Number(getDescontos().valorMeioTurno); return v>0? v : 2500; }
+function horaFimMeioTurno(){ return getDescontos().horaFimMeioTurno || '12:00'; }
+function precoBaseAluno(a,fallback){
+  if(turnoDe(a)==='meio') return valorMeioTurno();
+  const p = getPrecoMensalidade(nivelDoAluno(a));
+  return p!==null&&p!==undefined? p : (fallback||null);
+}
+function desdeOk(x,mes,ano){ if(x.desdeMes===undefined||x.desdeMes===''||x.desdeAno===undefined||x.desdeAno==='') return true; return MES_ABS(mes,ano)>=MES_ABS(x.desdeMes,x.desdeAno); }
+function descontoDirectorPara(a,mes,ano){
+  const d=a&&a.desconto; if(!d||d.estado==='suspenso'||!(Number(d.pct)>0)) return {pct:0};
+  if(d.modo==='mes') return (Number(d.mes)===Number(mes)&&Number(d.ano)===Number(ano))? {pct:Number(d.pct),modo:'mes'} : {pct:0};
+  return desdeOk(d,mes,ano)? {pct:Number(d.pct),modo:'permanente'} : {pct:0};
+}
+function bolsaPara(a,mes,ano){
+  const b=a&&a.bolsa; if(!b||!b.tipo||b.estado==='suspensa') return null;
+  return desdeOk(b,mes,ano)? b : null;
+}
+// Calcula a mensalidade de um aluno num mês. Todas as percentagens incidem sobre o valor normal.
+function calcMensalidadeAluno(a,mes,ano,fallback){
+  const base = precoBaseAluno(a,fallback); if(!base) return null;
+  const irm = descontoIrmaosPercentual(a), dd = descontoDirectorPara(a,mes,ano), b = bolsaPara(a,mes,ano);
+  const vIrm = r2(base*irm/100), vDesc = r2(base*dd.pct/100);
+  let vBolsa = 0, integral = false;
+  if(b){
+    if(b.tipo==='integral'){ integral=true; vBolsa=base; }
+    else vBolsa = Math.min(base, b.modo==='pct'? r2(base*Number(b.valor||0)/100) : r2(Number(b.valor||0)));
+  }
+  const valor = integral? 0 : Math.max(0, r2(base-vIrm-vDesc-vBolsa));
+  return {base, valor, turno:turnoDe(a), descontoIrmaosPct:irm||null, descontoPct:dd.pct||null, descontoModo:dd.modo||null, descontoValor:vDesc,
+          bolsaTipo:b?b.tipo:null, bolsaValor:vBolsa, bolsaIntegral:integral};
+}
+function docMensalidade(c){
+  return {valor:c.valor, valorBase:c.base, turno:c.turno, descontoIrmaosPct:c.descontoIrmaosPct, descontoPct:c.descontoPct, descontoModo:c.descontoModo,
+          descontoValor:c.descontoValor, bolsaTipo:c.bolsaTipo, bolsaValor:c.bolsaValor, isento:c.bolsaIntegral};
+}
+// Recalcula as mensalidades ainda não pagas (sem qualquer pagamento) de um aluno
+async function recalcularMensalidadesAluno(alunoId, alunoNovo){
+  const a = alunoNovo || state.alunos.find(x=>x.id===alunoId); if(!a) return 0;
+  const batch = db.batch(); let n=0;
+  state.mensalidades.filter(m=>m.alunoId===alunoId && !m.pagoAntecipado && Number(m.valorPago||0)===0 && (m.estado!=='pago'||m.isento) && m.valorBase!==undefined && m.valorBase!==null).forEach(m=>{
+    const c = calcMensalidadeAluno(a,m.mes,m.ano); if(!c) return;
+    batch.update(db.collection('mensalidades').doc(m.id), {...docMensalidade(c), estado:c.bolsaIntegral?'pago':'pendente'}); n++;
+  });
+  if(n) await batch.commit();
+  return n;
+}
+function historicoBeneficio(a,acao){
+  return (a.historicoBeneficios||[]).concat([{data:new Date().toISOString(),por:state.nomeUtilizador||'',acao}]).slice(-50);
+}
+function resumoBeneficios(a){
+  const p=[]; const b=a.bolsa, d=a.desconto;
+  if(b&&b.tipo) p.push(`Bolsa ${b.tipo}${b.tipo==='parcial'?(b.modo==='pct'?` ${b.valor}%`:` ${fmtMZN(b.valor)}`):''}${b.estado==='suspensa'?' (suspensa)':''}`);
+  if(d&&Number(d.pct)>0) p.push(`Desconto ${d.pct}% ${d.modo==='mes'?`(só ${MESES[d.mes]}/${d.ano})`:'(permanente)'}${d.estado==='suspenso'?' — suspenso':''}`);
+  if(turnoDe(a)==='meio') p.push('Meio-turno');
+  return p.join(' · ');
+}
+function editBeneficiosAluno(alunoId){
+  if(state.role!=='diretor'){ toast('Só o Director pode conceder descontos e bolsas.','err'); return; }
+  const a = state.alunos.find(x=>x.id===alunoId); if(!a) return;
+  const now=new Date(); const d=a.desconto||{}, b=a.bolsa||{};
+  const base = precoBaseAluno(a);
+  openFormModal({
+    title:`Desconto / Bolsa — ${a.nome}`, wide:true,
+    fields:[
+      {type:'section',label:'Desconto autorizado pelo Director (sobre o valor normal da mensalidade'+(base?': '+fmtMZN(base):'')+')'},
+      {key:'descPct',label:'Percentagem do desconto (%)',type:'number',step:'0.01',half:true,help:base?`Ex.: 10% sobre ${fmtMZN(4095)} = ${fmtMZN(409.5)}`:''},
+      {key:'descModo',label:'Duração',type:'select',half:true,options:[['permanente','Permanente'],['mes','Só num mês']]},
+      {key:'descMes',label:'Mês (se "só num mês")',type:'select',half:true,options:MESES.map((m,i)=>[i,m])},
+      {key:'descAno',label:'Ano (se "só num mês")',type:'number',half:true},
+      {key:'descEstado',label:'Estado do desconto',type:'select',options:[['ativo','Activo'],['suspenso','Suspenso']]},
+      {type:'section',label:'Bolsa de estudo'},
+      {key:'bolsaTipo',label:'Tipo de bolsa',type:'select',half:true,options:[['','Sem bolsa'],['integral','Integral (não paga nada)'],['parcial','Parcial']]},
+      {key:'bolsaEstado',label:'Estado da bolsa',type:'select',half:true,options:[['ativa','Activa'],['suspensa','Suspensa']]},
+      {key:'bolsaModo',label:'Bolsa parcial — definida em',type:'select',half:true,options:[['pct','Percentagem coberta pela bolsa (%)'],['valor','Valor coberto pela bolsa (MT)']]},
+      {key:'bolsaValor',label:'Valor da bolsa parcial',type:'number',step:'0.01',half:true},
+      {key:'bolsaDesdeMes',label:'Vigora a partir do mês',type:'select',half:true,options:MESES.map((m,i)=>[i,m])},
+      {key:'bolsaDesdeAno',label:'Ano',type:'number',half:true},
+      {key:'bolsaOrigem',label:'Origem',type:'select',half:true,options:[['matricula','Definida na matrícula'],['meio_ano','Atribuída a meio do ano lectivo']]},
+      {key:'bolsaObs',label:'Observações / motivo',half:true},
+      {type:'section',label:'Turno'},
+      {key:'turno',label:'Turno',type:'select',options:[['integral','Tempo inteiro'],['meio',`Meio-turno (${fmtMZN(valorMeioTurno())}/mês · termina às ${horaFimMeioTurno()} · sem almoço)`]]}
+    ],
+    initial:{descPct:d.pct||'',descModo:d.modo||'permanente',descMes:d.mes!==undefined?d.mes:now.getMonth(),descAno:d.ano||now.getFullYear(),descEstado:d.estado||'ativo',
+      bolsaTipo:b.tipo||'',bolsaEstado:b.estado||'ativa',bolsaModo:b.modo||'pct',bolsaValor:b.valor||'',bolsaDesdeMes:b.desdeMes!==undefined?b.desdeMes:now.getMonth(),bolsaDesdeAno:b.desdeAno||now.getFullYear(),
+      bolsaOrigem:b.origem||'meio_ano',bolsaObs:b.obs||'',turno:turnoDe(a)},
+    submitLabel:'Guardar e recalcular mensalidades',
+    onSubmit:async(f)=>{
+      const pct=Number(f.descPct||0);
+      if(pct<0||pct>100) throw new Error('A percentagem do desconto deve estar entre 0 e 100.');
+      if(f.bolsaTipo==='parcial'){
+        const v=Number(f.bolsaValor||0); if(!(v>0)) throw new Error('Indique o valor da bolsa parcial.');
+        if(f.bolsaModo==='pct'&&v>100) throw new Error('A bolsa em percentagem não pode passar de 100%.');
+      }
+      const upd={turno:f.turno||'integral'};
+      upd.desconto = pct>0? {pct,modo:f.descModo||'permanente',mes:Number(f.descMes),ano:Number(f.descAno),estado:f.descEstado||'ativo',
+        autorizadoPor:(d.pct===pct&&d.autorizadoPor)?d.autorizadoPor:(state.nomeUtilizador||''),autorizadoEm:(d.pct===pct&&d.autorizadoEm)?d.autorizadoEm:new Date().toISOString()} : null;
+      upd.bolsa = f.bolsaTipo? {tipo:f.bolsaTipo,modo:f.bolsaModo||'pct',valor:Number(f.bolsaValor||0),estado:f.bolsaEstado||'ativa',origem:f.bolsaOrigem||'meio_ano',
+        desdeMes:Number(f.bolsaDesdeMes),desdeAno:Number(f.bolsaDesdeAno),obs:f.bolsaObs||'',atribuidoPor:state.nomeUtilizador||'',atribuidoEm:b.atribuidoEm||new Date().toISOString()} : null;
+      const novo={...a,...upd};
+      upd.historicoBeneficios = historicoBeneficio(a, resumoBeneficios(novo)||'Sem desconto nem bolsa');
+      await db.collection('alunos').doc(alunoId).update(upd);
+      const n = await recalcularMensalidadesAluno(alunoId,{...novo});
+      toast(`Guardado.${n?` ${n} mensalidade(s) por pagar recalculada(s).`:''}`,'ok');
+    }
+  });
+}
+function editTurnoAluno(alunoId){
+  if(!canEditModule('diretor','pedagogico')){ toast('Só o Director e o Pedagógico definem o turno.','err'); return; }
+  const a = state.alunos.find(x=>x.id===alunoId); if(!a) return;
+  openFormModal({title:`Turno — ${a.nome}`,
+    fields:[{key:'turno',label:'Turno',type:'select',options:[['integral','Tempo inteiro (com almoço)'],['meio',`Meio-turno — termina às ${horaFimMeioTurno()}, sem almoço (mensalidade ${fmtMZN(valorMeioTurno())})`]]}],
+    initial:{turno:turnoDe(a)},
+    onSubmit:async(f)=>{
+      await db.collection('alunos').doc(alunoId).update({turno:f.turno,historicoBeneficios:historicoBeneficio(a,'Turno: '+(f.turno==='meio'?'meio-turno':'tempo inteiro'))});
+      const n = state.role==='diretor'||state.role==='pedagogico' ? await recalcularMensalidadesAluno(alunoId,{...a,turno:f.turno}).catch(()=>0) : 0;
+      toast('Turno guardado.'+(n?` ${n} mensalidade(s) recalculada(s).`:''),'ok');
+    }});
+}
+
+async function recalcularMes(mes,ano){
+  const batch=db.batch(); let n=0;
+  state.mensalidades.filter(m=>Number(m.mes)===mes&&Number(m.ano)===ano&&!m.pagoAntecipado&&Number(m.valorPago||0)===0&&(m.estado!=='pago'||m.isento)&&m.valorBase!==undefined&&m.valorBase!==null).forEach(m=>{
+    const a=state.alunos.find(x=>x.id===m.alunoId); if(!a) return; const c=calcMensalidadeAluno(a,mes,ano); if(!c) return;
+    if(Math.abs(c.valor-Number(m.valor||0))>0.004||c.base!==Number(m.valorBase)||!!c.bolsaIntegral!==!!m.isento){ batch.update(db.collection('mensalidades').doc(m.id),{...docMensalidade(c),estado:c.bolsaIntegral?'pago':'pendente'}); n++; }
+  });
+  if(n) await batch.commit(); toast(n?`${n} mensalidade(s) por pagar actualizada(s).`:'Nada a actualizar.','ok');
+}
+function renderMensalidadesLista(canEdit){
+  const vp = state.viewParams;
+  const mes = vp.mes!==undefined? Number(vp.mes) : new Date().getMonth();
+  const ano = vp.ano!==undefined? Number(vp.ano) : new Date().getFullYear();
+  const isDir = state.role==='diretor';
+  const lista = state.mensalidades.filter(m=>Number(m.mes)===mes && Number(m.ano)===ano)
+    .sort((a,b)=>{ const an=state.alunos.find(x=>x.id===a.alunoId), bn=state.alunos.find(x=>x.id===b.alunoId); return (an?.nome||'').localeCompare(bn?.nome||''); });
+  const baseDe = m=> (m.valorBase!==undefined&&m.valorBase!==null)? Number(m.valorBase) : Number(m.valor||0);
+  const totalEsperado = lista.reduce((s,m)=>s+valorComMulta(m),0);
+  const totalPago = lista.reduce((s,m)=>s+Number(m.valorPago||0),0);
+  const totalBolsas = lista.reduce((s,m)=>s+(m.bolsaTipo? (m.isento? baseDe(m) : Number(m.bolsaValor||0)) : 0),0);
+  const totalDesc = lista.reduce((s,m)=>s+Math.max(0,baseDe(m)-Number(m.valor||0)),0) - totalBolsas;
+  const d = getDescontos();
+  const rows = lista.map(m=>{
+    const a=state.alunos.find(x=>x.id===m.alunoId)||{};
+    const t = a.id?alunoTurma(a):null;
+    const atraso = mensalidadeEmAtraso(m); const devido = valorComMulta(m);
+    const base = baseDe(m); const descTot = r2(Math.max(0,base-Number(m.valor||0)));
+    const det=[]; if(m.descontoPct) det.push(`Director ${m.descontoPct}% (${m.descontoModo==='mes'?'só este mês':'permanente'}) = ${fmtMZN(m.descontoValor||r2(base*m.descontoPct/100))}`);
+    if(m.descontoIrmaosPct) det.push(`irmãos ${m.descontoIrmaosPct}%`); if(m.descontoAdiantamentoPct) det.push(`adiantamento ${m.descontoAdiantamentoPct}%`);
+    if(m.bolsaTipo==='parcial') det.push(`bolsa parcial ${fmtMZN(m.bolsaValor)}`); if(m.isento) det.push('bolsa integral');
+    let badge = m.isento?['badge-info','Bolsa integral'] : m.estado==='pago'?['badge-ok','Pago'] : atraso?['badge-danger',`Atrasada +${d.multaAtrasoPct||15}%`] : (Number(m.valorPago||0)>0?['badge-info','Parcial']:['badge-warn','Pendente']);
+    const tags=[]; if(m.bolsaTipo) tags.push(`<span class="badge badge-info">Bolseiro ${m.bolsaTipo}</span>`); if(turnoDe(a)==='meio'||m.turno==='meio') tags.push(`<span class="badge badge-gray">Meio-turno</span>`);
+    return `<tr>
+      <td><b>${esc(a.nome||'—')}</b>${tags.length?`<div>${tags.join(' ')}</div>`:''}${m.pagoAntecipado?`<div class="faint">pago antecipado</div>`:''}</td>
+      <td>${esc(turmaLabel(t))}</td>
+      <td>${fmtMZN(base)}</td>
+      <td>${descTot>0?`<b>${fmtMZN(descTot)}</b><div class="faint">${esc(det.join(' · '))}</div>`:'—'}</td>
+      <td><b>${fmtMZN(m.valor)}</b>${m.bolsaTipo==='parcial'?`<div class="faint">o aluno paga ${fmtMZN(m.valor)}</div>`:''}${atraso&&!m.isento?`<div class="faint" style="color:var(--danger)">c/ multa: ${fmtMZN(devido)}</div>`:''}</td>
+      <td>${fmtMZN(m.valorPago||0)}</td>
+      <td><span class="badge ${badge[0]}">${badge[1]}</span></td>
+      <td class="row-actions" style="white-space:nowrap;">
+        ${canEdit && m.estado!=='pago' ? `<button class="btn btn-ok btn-sm" onclick="registarPagamentoMensalidade('${m.id}')">Registar Pagamento</button>`:''}
+        ${m.isento?'<span class="faint">Isento — sem documento fiscal</span>':`<button class="btn btn-outline btn-sm" onclick="printRecibo('${m.id}')">🖨️ Recibo</button>`}
+        ${isDir&&a.id?`<button class="btn btn-outline btn-sm" onclick="editBeneficiosAluno('${a.id}')">Desconto / Bolsa</button>`:''}
+        ${canEdit?`<button class="btn btn-danger btn-sm" onclick="deleteDoc('mensalidades','${m.id}','mensalidade')">Remover</button>`:''}
+      </td></tr>`;
+  }).join('');
+  return `
+  <div class="grid-cols cols-4" style="margin-bottom:16px;">
+    <div class="kpi"><div class="lbl">Total a pagar (c/ multas)</div><div class="val">${fmtMZN(totalEsperado)}</div></div>
+    <div class="kpi"><div class="lbl">Total Recebido</div><div class="val" style="color:var(--ok)">${fmtMZN(totalPago)}</div></div>
+    <div class="kpi"><div class="lbl">Em Falta</div><div class="val" style="color:var(--danger)">${fmtMZN(totalEsperado-totalPago)}</div></div>
+    <div class="kpi"><div class="lbl">Descontos · Bolsas</div><div class="val" style="font-size:16px;">${fmtMZN(Math.max(0,totalDesc))} · ${fmtMZN(totalBolsas)}</div></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h3>Mensalidades — ${MESES[mes]} de ${ano}</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <select onchange="navigate('mensalidades',{mes:this.value,ano:${ano}})" style="width:auto;">${MESES.map((m,i)=>`<option value="${i}" ${i===mes?'selected':''}>${m}</option>`).join('')}</select>
+        <select onchange="navigate('mensalidades',{mes:${mes},ano:this.value})" style="width:auto;">${[ano-1,ano,ano+1].map(y=>`<option value="${y}" ${y===ano?'selected':''}>${y}</option>`).join('')}</select>
+        ${canEdit?`<button class="btn btn-accent btn-sm" onclick="gerarMensalidadesMes(${mes},${ano})">⚡ Gerar do Mês</button>
+        <button class="btn btn-primary btn-sm" onclick="editMensalidadeManual(${mes},${ano})">+ Lançar Manual</button>
+        <button class="btn btn-outline btn-sm" onclick="pagamentoAntecipado()">📅 Pagamento Antecipado</button>
+        <button class="btn btn-outline btn-sm" onclick="recalcularMes(${mes},${ano})" title="Aplica turnos, descontos e bolsas actuais às mensalidades ainda por pagar">↻ Recalcular por pagar</button>`:''}
+      </div>
+    </div>
+    <p class="faint" style="margin-bottom:10px;">Janela normal de pagamento: dia ${d.diaAberturaPagamento||20} do mês corrente ao dia ${d.diaLimitePagamento||5} do mês seguinte; depois aplica-se multa de ${d.multaAtrasoPct||15}%. Descontos e bolsas são autorizados apenas pelo Director e incidem sobre o valor normal. Meio-turno: ${fmtMZN(valorMeioTurno())}/mês (termina às ${horaFimMeioTurno()}, sem almoço).</p>
+    ${tableShell(["Aluno","Turma","Valor normal","Desconto","A pagar","Pago","Estado","Acções"], rows, {emptyMsg:"Sem mensalidades lançadas para este mês. Use 'Gerar do Mês'."})}
+  </div>`;
+}
+function gerarMensalidadesMes(mes,ano){
+  openFormModal({
+    title:"Gerar Mensalidades do Mês",
+    fields:[
+      {key:'turmaId',label:'Aplicar apenas a uma turma (opcional)',type:'select',options:[["","Todas as turmas"],...state.turmas.map(t=>[t.id,turmaLabel(t)])]},
+      {key:'valorFallback',label:'Valor a usar se o nível não tiver preço definido (MT)',type:'number',help:'Defina os preços por nível em "Preços & Descontos" para evitar preencher isto sempre.'}
+    ],
+    submitLabel:"Gerar",
+    onSubmit: async(data)=>{
+      let alvo = state.alunos.filter(a=>a.estado!=='inativo');
+      if(data.turmaId) alvo = alvo.filter(a=>a.turmaId===data.turmaId);
+      const existentes = new Set(state.mensalidades.filter(m=>Number(m.mes)===mes&&Number(m.ano)===ano).map(m=>m.alunoId));
+      const batch = db.batch(); let count=0, semPreco=0, bolsas=0;
+      alvo.forEach(a=>{
+        if(existentes.has(a.id)) return;
+        const c = calcMensalidadeAluno(a,mes,ano,Number(data.valorFallback||0)||null);
+        if(!c){ semPreco++; return; }
+        if(c.bolsaIntegral) bolsas++;
+        batch.set(db.collection('mensalidades').doc(),{alunoId:a.id, mes, ano, ...docMensalidade(c), valorPago:0, estado:c.bolsaIntegral?'pago':'pendente', criadoEm:new Date().toISOString()});
+        count++;
+      });
+      await batch.commit();
+      toast(count+" mensalidade(s) gerada(s)"+(bolsas?` (${bolsas} bolseiro(s) integral(is) sem pagamento)`:'')+"."+(semPreco?` ${semPreco} aluno(s) ignorado(s) por falta de preço definido para o nível.`:''),"ok");
+    }
+  });
+}
+function pagamentoAntecipado(){
+  if(!state.alunos.length){ toast("Registe primeiro um aluno.","err"); return; }
+  const now = new Date();
+  openFormModal({
+    title:"Pagamento Antecipado de Mensalidades",
+    fields:[
+      {key:'alunoId',label:'Aluno',type:'select',required:true,options:[["",'— Seleccionar —'],...state.alunos.map(a=>[a.id,a.nome])]},
+      {key:'mesInicio',label:'Mês inicial',type:'select',required:true,options:MESES.map((m,i)=>[i,m]),half:true},
+      {key:'anoInicio',label:'Ano inicial',type:'number',required:true,half:true},
+      {key:'quantidadeMeses',label:'Nº de meses a pagar adiantado (mín. 2)',type:'number',required:true,half:true},
+      {key:'formaPagamento',label:'Forma de Pagamento',type:'select',required:true,options:FORMAS_PAGAMENTO,half:true},
+      {key:'dataPagamento',label:'Data do Pagamento',type:'date',required:true}
+    ],
+    initial:{mesInicio:now.getMonth(),anoInicio:now.getFullYear(),quantidadeMeses:2,dataPagamento:todayISO()},
+    submitLabel:"Registar Pagamento Antecipado",
+    onSubmit: async(data)=>{
+      const qtd = Number(data.quantidadeMeses);
+      if(qtd<2){ throw new Error("A quantidade mínima para pagamento adiantado é 2 mensalidades."); }
+      const aluno = state.alunos.find(a=>a.id===data.alunoId);
+      if(!precoBaseAluno(aluno)){ throw new Error(`Defina primeiro o preço da mensalidade para o nível "${nivelDoAluno(aluno)||'—'}" em Preços & Descontos.`); }
+      const d = getDescontos();
+      const descAdiant = qtd>=(d.adiantamentoMinMeses||2) ? (d.adiantamentoPercentual||0) : 0;
+      const batch = db.batch(); let mes=Number(data.mesInicio), ano=Number(data.anoInicio);
+      for(let i=0;i<qtd;i++){
+        const c = calcMensalidadeAluno(aluno,mes,ano);
+        const existente = state.mensalidades.find(m=>m.alunoId===aluno.id && Number(m.mes)===mes && Number(m.ano)===ano);
+        const valorMensal = c.bolsaIntegral? 0 : r2(c.valor*(1-descAdiant/100));
+        const payload = {alunoId:aluno.id, mes, ano, ...docMensalidade(c), valor:valorMensal, descontoAdiantamentoPct:(descAdiant&&!c.bolsaIntegral)?descAdiant:null,
+          valorPago:valorMensal, formaPagamento:c.bolsaIntegral?'':data.formaPagamento, dataPagamento:data.dataPagamento, estado:'pago', pagoAntecipado:!c.bolsaIntegral};
+        const ref = existente ? db.collection('mensalidades').doc(existente.id) : db.collection('mensalidades').doc();
+        batch.set(ref,payload,{merge:true});
+        mes++; if(mes>11){ mes=0; ano++; }
+      }
+      await batch.commit();
+      toast(`${qtd} mensalidade(s) pagas antecipadamente`+(descAdiant?` com ${descAdiant}% de desconto`:'')+".","ok");
+    }
+  });
+}
 
 /* =================================================================
    21. CONFIGURAÇÕES  (apenas Director)
