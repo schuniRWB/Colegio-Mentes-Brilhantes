@@ -225,45 +225,54 @@ textarea{resize:vertical;min-height:80px;}
 .slip-table th,.slip-table td{border:1px solid #999;padding:6px 9px;text-align:left;}
 .slip-table th{background:#f0f0f0;}
 #print-area-holder{display:none;}
-@page{size:A4;margin:10mm;}
+#print-area-holder table{min-width:0 !important;}
+@page{size:A5;margin:8mm;}
 @media print{
   html,body{background:#fff !important;margin:0 !important;padding:0 !important;height:auto !important;}
   body > *:not(#print-area-holder){display:none !important;}
   #print-area-holder{display:block !important;}
   #print-area{position:static;width:auto;margin:0;padding:0;}
   .print-doc{padding:0 !important;max-width:none !important;}
+  .slip-table{font-size:10.5px !important;margin:10px 0 !important;}
+  .slip-table th,.slip-table td{padding:4px 6px !important;}
+  .print-doc .sign-row{margin-top:36px !important;}
+  .print-doc .sign-block{font-size:11px !important;}
   .no-print{display:none !important;}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 }
 /* ---- Documentos A4 (recibos, processo, vencimento) ---- */
-.pg{width:190mm;margin:0 auto;font-family:'Segoe UI',Arial,sans-serif;color:#1a2430;font-size:11.5px;line-height:1.35;}
+.pg{width:132mm;margin:0 auto;font-family:'Segoe UI',Arial,sans-serif;color:#1a2430;font-size:11px;line-height:1.35;}
 .pg *{box-sizing:border-box;}
-.pg.one{height:275mm;overflow:hidden;page-break-after:avoid;break-after:avoid;}
-.dh{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#eaf3fa;border-bottom:3px solid #1e5f8c;}
-.dh-logo{width:64px;height:64px;border-radius:50%;object-fit:cover;flex-shrink:0;}
+.pg.one{height:auto;overflow:visible;}
+.pg.one .cut{display:none;}
+.dh{display:flex;align-items:center;gap:9px;padding:8px 10px;background:#eaf3fa;border-bottom:3px solid #1e5f8c;}
+.dh-logo{width:50px;height:50px;border-radius:50%;object-fit:cover;flex-shrink:0;}
 .dh-info{flex:1;}
-.dh-nome{font-size:16px;font-weight:800;color:#134766;letter-spacing:.02em;}
-.dh-info div{font-size:10.5px;color:#4a5b6b;}
+.dh-nome{font-size:14px;font-weight:800;color:#134766;letter-spacing:.02em;}
+.dh-info div{font-size:9px;color:#4a5b6b;}
 .dh-tit{text-align:right;}
-.dh-tit .t{font-size:19px;font-weight:800;color:#134766;letter-spacing:.07em;}
+.dh-tit .t{font-size:15px;font-weight:800;color:#134766;letter-spacing:.07em;}
 .dh-tit .n{font-size:11px;color:#334;}
 .box{border:1.5px solid #1e5f8c;border-radius:8px;overflow:hidden;}
-.via{display:flex;flex-direction:column;height:132mm;}
+.via{display:flex;flex-direction:column;height:189mm;overflow:hidden;page-break-after:always;break-after:page;}
+.via:last-child{page-break-after:avoid;break-after:avoid;}
 .via .body{padding:10px 14px;flex:1;}
 .via-tag{font-size:9.5px;font-weight:700;letter-spacing:.12em;color:#1e5f8c;text-transform:uppercase;text-align:right;padding:3px 14px 0;}
-.kv{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px;margin-bottom:8px;}
+.kv{display:grid;grid-template-columns:repeat(2,1fr);gap:5px 12px;margin-bottom:8px;}
 .kv div span{display:block;font-size:9.5px;color:#6b7a89;text-transform:uppercase;letter-spacing:.05em;}
 .kv div b{font-size:12.5px;}
 .kv .full{grid-column:1 / -1;}
-.lines{width:100%;border-collapse:collapse;margin:6px 0;}
-.lines th{background:#1e5f8c;color:#fff;text-align:left;padding:5px 9px;font-size:10.5px;letter-spacing:.04em;}
-.lines td{padding:5px 9px;border-bottom:1px solid #d6dee6;}
+.lines{width:100%;border-collapse:collapse;margin:6px 0;font-size:inherit;}
+.lines th,.lines td{font-size:inherit;}
+.lines.hist th,.lines.hist td{padding:4px 5px;font-size:9.5px;}
+.lines th{background:#1e5f8c;color:#fff;text-align:left;padding:5px 8px;font-size:10px;letter-spacing:.03em;}
+.lines td{padding:5px 8px;border-bottom:1px solid #d6dee6;}
 .lines td.r,.lines th.r{text-align:right;}
 .lines tr.tot td{background:#eaf3fa;font-weight:800;font-size:13px;border-bottom:2px solid #1e5f8c;}
 .ext{font-size:11px;font-style:italic;color:#334;margin:4px 0 6px;}
 .stamp{display:inline-block;border:2px solid #1f9d55;color:#1f9d55;font-weight:800;padding:2px 12px;border-radius:5px;letter-spacing:.1em;transform:rotate(-4deg);font-size:13px;}
 .stamp.warn{border-color:#d97706;color:#d97706;}
-.sigs{display:flex;justify-content:space-between;gap:30px;padding:0 14px 8px;margin-top:6px;}
+.sigs{display:flex;justify-content:space-between;gap:20px;padding:0 11px 8px;margin-top:6px;}
 .sigs div{flex:1;text-align:center;border-top:1px solid #333;padding-top:4px;font-size:10.5px;}
 .foot{font-size:9px;color:#7b8794;text-align:center;padding:4px 14px 6px;}
 .cut{border-top:1.5px dashed #94a3b8;margin:3mm 0;text-align:center;font-size:9px;color:#94a3b8;height:0;line-height:0;}
@@ -271,12 +280,12 @@ textarea{resize:vertical;min-height:80px;}
 .sec-t{background:#1e5f8c;color:#fff;font-weight:700;font-size:11px;letter-spacing:.06em;padding:4px 10px;margin:10px 0 6px;text-transform:uppercase;}
 .foto{width:28mm;height:36mm;border:1.5px dashed #94a3b8;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:#94a3b8;text-align:center;flex-shrink:0;}
 .hist td.dest{background:#fff7e0;font-weight:600;}
-.pgx{padding:12px 14px;}
+.pgx{padding:10px 11px;}
 .form-sec{margin:16px 0 8px;padding:6px 10px;background:var(--brand-light);color:var(--brand-dark);font-weight:700;font-size:12.5px;border-radius:6px;letter-spacing:.03em;text-transform:uppercase;}
 .chk{display:flex;align-items:center;gap:8px;font-weight:500;min-height:38px;}
 .chk input{width:auto;}
 /* ---- Ficha de matrícula (A4, 2 páginas) ---- */
-.fm-wrap{width:190mm;margin:0 auto;color:#000;font-family:'Times New Roman',Times,serif;font-size:13px;line-height:1.3;}
+.fm-wrap{width:190mm;zoom:.69;margin:0 auto;color:#000;font-family:'Times New Roman',Times,serif;font-size:13px;line-height:1.3;}
 .fm-wrap *{box-sizing:border-box;}
 .fm-page{height:272mm;overflow:hidden;page-break-after:always;break-after:page;position:relative;}
 .fm-page.last{page-break-after:avoid;break-after:avoid;}
@@ -2040,6 +2049,9 @@ function editFuncionario(id){
       {key:'dataNascimento',label:'Data de nascimento',type:'date',half:true},
       {key:'numeroBI',label:'Nº do BI / Doc. Identificação',half:true},
       {key:'nuit',label:'NUIT',half:true},
+      {key:'estadoCivil',label:'Estado civil',type:'select',half:true,options:[['','—'],'Solteiro(a)','Casado(a)','União de facto','Divorciado(a)','Viúvo(a)']},
+      {key:'naturalidade',label:'Naturalidade',half:true},
+      {key:'nacionalidade',label:'Nacionalidade',half:true},
       {key:'numeroINSS',label:'Nº de Inscrição INSS',half:true},
       {key:'salarioBase',label:'Salário Base (MT)',type:'number',required:true,half:true},
       {key:'tipoContrato',label:'Tipo de Contrato',type:'select',half:true,options:['Efectivo','Termo Certo','Termo Incerto','Período de Experiência']},
@@ -2050,7 +2062,7 @@ function editFuncionario(id){
       {key:'endereco',label:'Endereço'},
       {key:'estado',label:'Estado',type:'select',options:[['ativo','Activo'],['inativo','Inactivo']]}
     ],
-    initial:f,
+    initial:{nacionalidade:'Moçambicana',...f},
     onSubmit: async(data)=>{
       if(id) await db.collection('funcionarios').doc(id).update(data);
       else await db.collection('funcionarios').add({...data, estado:data.estado||'ativo', criadoEm:new Date().toISOString()});
@@ -2102,70 +2114,16 @@ function renderContratos(){
           ${state.funcionarios.map(f=>`<option value="${f.id}" ${funcionarioIdSel===f.id?'selected':''}>${esc(f.nome)} (${esc(f.funcao)})</option>`).join('')}
         </select>
       </div>
-      <p class="faint">O modelo é escolhido automaticamente conforme a função do funcionário. O RH pode confirmar o valor da remuneração antes de imprimir.</p>
+      <p class="faint">Usa o modelo oficial (logo, 12 artigos e anexo de tarefas) ou o modelo da função, se existir. Imprima, exporte em PDF ou em Word.</p>
       <button class="btn btn-primary btn-block" onclick="gerarContrato()">Gerar Minuta</button>
     </div>
     <div class="card">
       <div class="card-head"><h3>Modelos de Contrato por Função (${state.contratosModelos.length})</h3>
-        ${canEdit?`<button class="btn btn-primary btn-sm" onclick="editModeloContrato()">+ Novo Modelo</button>`:''}
+        ${canEdit?`<button class="btn btn-outline btn-sm" onclick="usarModeloOficial()">Aplicar modelo oficial</button> <button class="btn btn-primary btn-sm" onclick="editModeloContrato()">+ Novo Modelo</button>`:''}
       </div>
       ${tableShell(["Função","Prévia","Acções"], modelosRows, {emptyMsg:"Nenhum modelo criado. Crie um modelo para cada função (Professor, Guarda, Cozinheiro, etc.) — ao gerar, o nome e outros dados do funcionário são preenchidos automaticamente."})}
     </div>
   </div>`;
-}
-function editModeloContrato(id){
-  const c = id? state.contratosModelos.find(x=>x.id===id) : {};
-  openFormModal({
-    title:id?"Editar Modelo de Contrato":"Novo Modelo de Contrato",
-    wide:true,
-    fields:[
-      {key:'funcao',label:'Função aplicável',type:'select',required:true,options:FUNCOES_STAFF},
-      {key:'texto',label:'Texto do Contrato',type:'textarea',required:true,rows:16,help:CONTRATO_PLACEHOLDER_HELP}
-    ],
-    initial: c.id? c : {texto:DEFAULT_CONTRATO_TEXT},
-    onSubmit: async(data)=>{
-      if(id) await db.collection('contratosModelos').doc(id).update(data);
-      else await db.collection('contratosModelos').add(data);
-      toast("Modelo guardado.","ok");
-    }
-  });
-}
-function gerarContrato(){
-  const fid = document.getElementById('ctr-func').value;
-  if(!fid){ toast("Seleccione um funcionário.","err"); return; }
-  const f = state.funcionarios.find(x=>x.id===fid);
-  let modelo = state.contratosModelos.find(m=>m.funcao===f.funcao);
-  if(!modelo){
-    toast("Não existe modelo para a função '"+f.funcao+"'. Crie um modelo primeiro.","err");
-    return;
-  }
-  openFormModal({
-    title:"Confirmar dados antes de imprimir",
-    fields:[
-      {key:'salario',label:'Valor da Remuneração (MT)',type:'number',required:true},
-      {key:'tipoContrato',label:'Tipo de Contrato',type:'select',options:['Efectivo','Termo Certo','Termo Incerto','Período de Experiência']}
-    ],
-    initial:{salario:f.salarioBase||0, tipoContrato:f.tipoContrato||'Efectivo'},
-    submitLabel:"Gerar e Imprimir",
-    onSubmit: async(data)=>{
-      let texto = modelo.texto;
-      const map = {
-        NOME:f.nome, FUNCAO:f.funcao, DATA_ADMISSAO:fmtDate(f.dataAdmissao),
-        SALARIO:fmtMZN(data.salario), NUMERO_BI:f.numeroBI||'—', NUIT:f.nuit||'—',
-        ESCOLA:state.school?.nome||'Colégio Mentes Brilhantes', DATA_HOJE:fmtDate(new Date()),
-        TIPO_CONTRATO:data.tipoContrato
-      };
-      Object.keys(map).forEach(k=>{ texto = texto.split('{{'+k+'}}').join(map[k]); });
-      if(f.salarioBase!==data.salario){ await db.collection('funcionarios').doc(f.id).update({salarioBase:data.salario, tipoContrato:data.tipoContrato}); }
-      const html = `<div class="print-doc" id="print-area">
-        <div class="doc-head"><h1>${esc(state.school?.nome||'Colégio Mentes Brilhantes')}</h1>
-        <div class="sub">${esc(state.school?.endereco||'')}</div></div>
-        <div style="white-space:pre-wrap;line-height:1.7;font-size:13.5px;">${esc(texto)}</div>
-        <div class="sign-row"><div class="sign-block">Primeira Outorgante (Colégio)</div><div class="sign-block">Segundo(a) Outorgante (${esc(f.nome)})</div></div>
-      </div>`;
-      printHtml(html);
-    }
-  });
 }
 
 /* =================================================================
@@ -2719,7 +2677,7 @@ function parMesAno(){
 function imprimirFin(titulo, sub, cols, rows, extra){
   const th = cols.map(c=>`<th>${esc(c)}</th>`).join('');
   const tr = rows.map(r=>`<tr>${r.map((c,i)=>`<td${i>0&&typeof c==='string'&&/^[-\d\s.,]+(MT)?$/.test(c)?' style="text-align:right"':''}>${c===undefined||c===null?'':c}</td>`).join('')}</tr>`).join('');
-  printHtml(`<div class="print-doc" id="print-area" style="max-width:900px;">${docHeader(esc(titulo),esc(sub||''))}
+  printHtml(`<style>@page{size:A5${cols.length>5?' landscape':''};margin:8mm}</style>${cols.length>8?'<style>.slip-table{font-size:8.5px !important}.slip-table th,.slip-table td{padding:2px 3px !important}</style>':''}<div class="print-doc" id="print-area" style="max-width:900px;">${docHeader(esc(titulo),esc(sub||''))}
     <table class="slip-table"><tr>${th}</tr>${tr}</table>${extra||''}
     <div class="sign-row"><div class="sign-block">O(A) Responsável Financeiro(a)</div><div class="sign-block">O(A) Director(a)</div></div></div>`);
 }
@@ -3316,11 +3274,11 @@ function specDaPagina(){
 }
 const ehMoeda = c=>/\d/.test(c) && (/ MT$/.test(c) || /^-?\d{1,3}( \d{3})*,\d{2}$/.test(c));
 function htmlSpec(spec){
-  const largo = spec.tabelas.some(t=>t.cols.length>7 || (t.rows[0]&&t.rows[0].length>7));
+  const nCols = Math.max(0,...spec.tabelas.map(t=>Math.max(t.cols.length,(t.rows[0]||[]).length))); const largo = nCols>5, densa = nCols>8;
   const info = (spec.info&&spec.info.length)? `<table class="slip-table" style="margin-top:0;">${spec.info.map(([k,v])=>`<tr><td style="width:28%;background:#f4f6f8;"><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>`:'';
   const tabs = spec.tabelas.map(t=>`${t.titulo?`<h3 style="font:700 13px Arial,sans-serif;margin:14px 0 4px;">${esc(t.titulo)}</h3>`:''}<table class="slip-table">${t.cols.length?`<tr>${t.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`:''}${t.rows.map(r=>`<tr>${r.map(c=>`<td${ehMoeda(c)?' style="text-align:right;white-space:nowrap;"':''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`).join('');
   const ass = (spec.assinaturas&&spec.assinaturas.length)? `<div class="sign-row" style="gap:24px;">${spec.assinaturas.map(a=>`<div class="sign-block" style="width:auto;flex:1;">${esc(a.label)}${a.nome?`<div style="font-size:11px;margin-top:4px;">${esc(a.nome)}</div>`:''}${a.data?`<div style="font-size:10.5px;color:#555;">${esc(a.data)}</div>`:''}</div>`).join('')}</div>`:'';
-  return `${largo?'<style>@page{size:A4 landscape;margin:10mm}</style>':''}<div class="print-doc" id="print-area" style="max-width:100%;padding:0;">${docHeader(esc(spec.titulo),esc(spec.sub||''))}${info}${tabs}${ass}<p style="font:10px Arial,sans-serif;color:#666;margin-top:14px;">${esc(spec.rodape||('Documento processado por computador · '+(state.school&&state.school.nome||'')))}</p></div>`;
+  return `<style>@page{size:A5${largo?' landscape':''};margin:8mm}</style>${densa?'<style>.slip-table{font-size:8.5px !important}.slip-table th,.slip-table td{padding:2px 3px !important}</style>':''}<div class="print-doc" id="print-area" style="max-width:100%;padding:0;">${docHeader(esc(spec.titulo),esc(spec.sub||''))}${info}${tabs}${ass}<p style="font:10px Arial,sans-serif;color:#666;margin-top:14px;">${esc(spec.rodape||('Documento processado por computador · '+(state.school&&state.school.nome||'')))}</p></div>`;
 }
 function imprimirSpec(spec){ printHtml(htmlSpec(spec)); }
 function nomeFicheiro(spec){ return (spec.titulo||'documento').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,50)+'_'+todayISO(); }
@@ -3337,32 +3295,32 @@ async function pdfSpec(spec){
   let jsPDF;
   try{ jsPDF = await carregarPDF(); }
   catch(e){ toast('Módulo PDF indisponível (sem Internet). Abra o diálogo de impressão e escolha "Guardar como PDF".','err'); imprimirSpec(spec); return; }
-  const largo = spec.tabelas.some(t=>t.cols.length>7 || (t.rows[0]&&t.rows[0].length>7));
-  const doc = new jsPDF({orientation:largo?'landscape':'portrait',unit:'pt',format:'a4'});
-  let y=40; doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text(pdfTxt((state.school&&state.school.nome)||'Colégio Mentes Brilhantes'),40,y); y+=17;
-  doc.setFontSize(11); doc.text(pdfTxt(spec.titulo),40,y); y+=13;
-  doc.setFont('helvetica','normal'); doc.setFontSize(9); if(spec.sub){ doc.text(pdfTxt(spec.sub),40,y); y+=12; }
-  const mg = {left:40,right:40};
+  const nCols = Math.max(0,...spec.tabelas.map(t=>Math.max(t.cols.length,(t.rows[0]||[]).length))); const largo = nCols>5, densa = nCols>8;
+  const doc = new jsPDF({orientation:largo?'landscape':'portrait',unit:'pt',format:'a5'});
+  const M=28; let y=M+6; doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.text(pdfTxt((state.school&&state.school.nome)||'Colégio Mentes Brilhantes'),M,y); y+=14;
+  doc.setFontSize(9.5); doc.text(pdfTxt(spec.titulo),M,y); y+=11;
+  doc.setFont('helvetica','normal'); doc.setFontSize(8); if(spec.sub){ doc.text(pdfTxt(spec.sub),M,y); y+=10; }
+  const mg = {left:M,right:M,bottom:30};
   if(spec.info&&spec.info.length){
-    doc.autoTable({startY:y+4,body:spec.info.map(([k,v])=>[pdfTxt(k),pdfTxt(v)]),theme:'grid',styles:{fontSize:8.5,cellPadding:3},columnStyles:{0:{fontStyle:'bold',cellWidth:120,fillColor:[244,246,248]}},margin:mg});
+    doc.autoTable({startY:y+4,body:spec.info.map(([k,v])=>[pdfTxt(k),pdfTxt(v)]),theme:'grid',styles:{fontSize:7.5,cellPadding:2.5},columnStyles:{0:{fontStyle:'bold',cellWidth:90,fillColor:[244,246,248]}},margin:mg});
     y = doc.lastAutoTable.finalY;
   }
   spec.tabelas.forEach(t=>{
-    if(t.titulo){ y+=16; doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text(pdfTxt(t.titulo),40,y); y-=6; }
+    if(t.titulo){ y+=14; doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text(pdfTxt(t.titulo),M,y); y-=6; }
     doc.autoTable({startY:y+8, head:t.cols.length?[t.cols.map(pdfTxt)]:undefined, body:t.rows.map(r=>r.map(pdfTxt)),
-      styles:{fontSize:8,cellPadding:3,overflow:'linebreak'}, headStyles:{fillColor:[27,94,32],textColor:255}, margin:mg,
+      styles:{fontSize:densa?6:(largo?7:7.5),cellPadding:densa?1.8:2.5,overflow:'linebreak'}, headStyles:{fillColor:[27,94,32],textColor:255}, margin:mg,
       didParseCell:(d)=>{ if(d.section==='body' && ehMoeda(String(d.cell.raw||''))) d.cell.styles.halign='right'; }});
     y = doc.lastAutoTable.finalY;
   });
   if(spec.assinaturas&&spec.assinaturas.length){
     const H=doc.internal.pageSize.getHeight(), W=doc.internal.pageSize.getWidth();
-    if(y>H-110){ doc.addPage(); y=60; }
-    y+=60; const n=spec.assinaturas.length, w=(W-80)/n; doc.setFont('helvetica','normal'); doc.setFontSize(9);
-    spec.assinaturas.forEach((a,i)=>{ const x=40+i*w; doc.line(x+8,y,x+w-8,y); doc.text(pdfTxt(a.label),x+w/2,y+12,{align:'center'});
+    if(y>H-100){ doc.addPage(); y=M+10; }
+    y+=46; const n=spec.assinaturas.length, w=(W-2*M)/n; doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    spec.assinaturas.forEach((a,i)=>{ const x=M+i*w; doc.line(x+8,y,x+w-8,y); doc.text(pdfTxt(a.label),x+w/2,y+12,{align:'center'});
       if(a.nome) doc.text(pdfTxt(a.nome),x+w/2,y+24,{align:'center'}); if(a.data) doc.text(pdfTxt(a.data),x+w/2,y+35,{align:'center'}); });
   }
   const pages = doc.internal.getNumberOfPages();
-  for(let i=1;i<=pages;i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Página ${i}/${pages} · Documento processado por computador`,40,doc.internal.pageSize.getHeight()-20); }
+  for(let i=1;i<=pages;i++){ doc.setPage(i); doc.setFontSize(7); doc.setTextColor(120); doc.text(`Página ${i}/${pages} · Documento processado por computador`,M,doc.internal.pageSize.getHeight()-16); }
   doc.save(nomeFicheiro(spec)+'.pdf');
 }
 function valorExcel(c){
@@ -4527,6 +4485,336 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
 setInterval(mostrarBotaoInstalar, 1500);
 
 /* =================================================================
+   32. CONTRATO DE TRABALHO — modelo oficial (logo, 12 artigos, anexo de tarefas)
+   Marcação do modelo:  @T título · @@ linha centrada a negrito · @SIG assinaturas · @PB nova página
+   Linhas "1. " / "a) " ficam recuadas. No anexo: "## " subtítulo, "- " item, "✔ " habilidade.
+================================================================== */
+const TEXTO_CONTRATO_OFICIAL = `@T CONTRATO DE TRABALHO
+{{ESCOLA}}, com sede em {{SEDE}}, NUIT n.º {{NUIT_ESCOLA}}, neste acto representada pelo {{REPRESENTANTE_CARGO}}, senhor(a) {{REPRESENTANTE}}, contactável pelo n.º {{REPRESENTANTE_CONTACTO}}, doravante designada por CONTRATANTE.
+E
+{{NOME_MAIUSC}}, CONTACTÁVEL PELO(S) NÚMERO(S) {{CONTACTO}}, nascido(a) aos {{DATA_NASC_EXTENSO}}, {{ESTADO_CIVIL}}, natural de {{NATURALIDADE}}, portador(a) do BI n.º {{NUMERO_BI}}, de nacionalidade {{NACIONALIDADE}}, doravante designado(a) por CONTRATADO(A),
+é celebrado e aceite o presente contrato de trabalho, que se baseará nos termos seguintes:
+@@Artigo 1º
+@@(ACORDO, MODIFICAÇÕES E LEI APLICÁVEL)
+1. O presente contrato é celebrado entre as partes no âmbito da Lei do Trabalho vigente na República de Moçambique na data da sua assinatura, sendo ao abrigo da Lei nº 23/2007, de 01 de Agosto (Lei do Trabalho), pelo que ficam sujeitas às eventuais alterações supervenientes desta Lei.
+2. O presente contrato consagra direitos e deveres entre as partes sem prejuízo do estabelecido na Lei, só podendo ser modificado por mútuo acordo entre as partes e por escrito.
+@@Artigo 2º
+@@(INÍCIO, TERMO, OBJECTO E ÂMBITO)
+1. O presente contrato terá início em {{DATA_INICIO_EXTENSO}}{{PRAZO_TEXTO}}
+2. A afectação DO(A) CONTRATADO(A) ao serviço da CONTRATANTE será na categoria de {{FUNCAO_MAIUSC}} DO {{ESCOLA_MAIUSC}}, de acordo com a descrição de trabalho constante da lista de tarefas anexa a este contrato e verbalmente informado.
+3. O(A) CONTRATADO(A) estará directamente subordinado(a) à {{SUBORDINACAO}} ou a quem por esta for designado.
+4. Sem prejuízo do disposto na Lei nº 23/2007, de 01 de Agosto, a CONTRATANTE pode, quando o interesse da mesma o exija, transferir o(a) contratado(a) para outro local de trabalho.
+@@Artigo 3º
+@@(PERÍODO PROBATÓRIO)
+O período probatório do presente contrato é de {{PROBATORIO_TEXTO}} dias, contados da data da assinatura do presente contrato, nos termos da alínea b) do n.º 2 do artigo 47 da Lei n.º 23/2007, de 1 de Agosto (Lei do Trabalho).
+@@Artigo 4º
+@@(LOCAL DE TRABALHO)
+O(A) CONTRATADO(A) exercerá a sua actividade profissional nas instalações do {{ESCOLA_MAIUSC}}, sem prejuízo das movimentações dos programas que se julgar convenientes e de acordo com o Regulamento Interno e programas da Empresa.
+@@Artigo 5º
+@@(DEVERES DA CONTRATANTE)
+1. A CONTRATANTE obriga-se a tratar o(a) CONTRATADO(A) com correcção e respeito, a atribuir-lhe as tarefas e benefícios acordados, assim como a criar, dentro das suas possibilidades, condições de trabalho que lhe possibilitem atingir o mais alto nível de eficiência.
+2. Obriga-se ainda a proceder com o pagamento pontual da remuneração acordada e dos demais deveres impostos pela lei.
+@@Artigo 6º
+@@(DEVERES GERAIS DO(A) CONTRATADO(A))
+O(A) CONTRATADO(A) tem em especial os seguintes deveres:
+a) Desempenhar as suas funções com lealdade, zelo e dedicação com base na Descrição do cargo;
+b) Cumprir com o horário de trabalho estabelecido;
+c) Dedicar o melhor dos seus conhecimentos técnicos e competência profissional na execução das suas tarefas ao serviço da CONTRATANTE;
+d) Guardar sigilo profissional, não podendo em caso algum revelar segredos que lhe são confiados pela CONTRATANTE devido ao trabalho que realiza;
+e) Cumprir escrupulosamente o regulamento, práticas e procedimentos internos da CONTRATANTE.
+@@Artigo 7º
+@@(REMUNERAÇÃO, BENEFÍCIOS, TRIBUTAÇÃO E DATA DE PAGAMENTO)
+1. O {{ESCOLA_MAIUSC}} obriga-se a pagar um salário base de {{SALARIO_TEXTO}};
+2. {{BENEFICIOS}}
+3. O valor a ser transferido será líquido, cabendo à CONTRATANTE reter {{INSS_PCT}} de INSS.
+4. O pagamento será feito por via de {{FORMA_PAGAMENTO}} para a conta fornecida pelo(a) contratado(a), a ser pago até ao dia {{DIA_PAGAMENTO}} do mês seguinte.
+@@Artigo 8º
+@@(REGIME DE EXCLUSIVIDADE)
+É vedado ao(à) CONTRATADO(A) o exercício de qualquer outra actividade particular lucrativa semelhante ao objecto do presente contrato, sem autorização expressa do {{ESCOLA_MAIUSC}}, excepto as actividades provenientes do vínculo laboral com o Estado.
+@@Artigo 9º
+@@(HORÁRIO DE TRABALHO)
+O(A) CONTRATADO(A) obriga-se a cumprir:
+a) O horário de trabalho legalmente estabelecido para o sector de actividade em que esteja enquadrado;
+b) A distribuição da jornada de trabalho será efectuada pelo {{ESCOLA_MAIUSC}} de acordo com as exigências do serviço;
+c) O trabalho excepcional e/ou extraordinário nos casos e nas condições previstos e regulados no regulamento interno e demais normas aplicáveis.
+@@Artigo 10º
+@@(DENÚNCIA DO CONTRATO NO PERÍODO PROBATÓRIO)
+Em casos de denúncia do presente contrato no período probatório, as partes devem avisar por escrito manifestando o interesse de denúncia do contrato num período de antecedência de 15 dias.
+@@Artigo 11º
+@@(RESCISÃO DO CONTRATO)
+1. O presente contrato pode cessar no caso de ocorrência de situações de força maior, imprevisíveis e fora do controle das partes, desde que concorram para o impedimento total ou parcial da prossecução do objecto do presente contrato.
+2. Sem invocação de qualquer motivo e com o valor de acordo mútuo, pode qualquer das partes rescindir este contrato mediante um pré-aviso contado nos termos legais.
+@@Artigo 12º
+@@RESOLUÇÃO DE LITÍGIOS
+1. Se durante a execução deste contrato surgirem litígios entre as partes, estes serão resolvidos em primeiro lugar por recurso a negociações amigáveis entre as partes, tendo em conta os princípios da boa-fé e da equidade.
+2. Não sendo possível a obtenção de um acordo por esta via, o caso será resolvido pelo órgão judicial, sendo competente o Tribunal Judicial da Província de {{PROVINCIA}}.
+Feito e assinado na cidade de {{CIDADE}}, aos {{DATA_ASSINATURA_EXTENSO}}, em dois (2) exemplares de igual teor e valor.
+@SIG
+@PB
+@T Descrição de tarefas {{ARTIGO_FUNCAO}}
+{{TAREFAS}}`;
+const TAREFAS_EDUCADOR = `## 1. Planejamento Pedagógico
+- Elaborar planos de aula lúdicos e adequados à faixa etária.
+- Desenvolver atividades que estimulem o desenvolvimento cognitivo, motor, emocional e social das crianças.
+- Utilizar metodologias ativas, como brincadeiras, música, conto de histórias e arte.
+## 2. Cuidados Básicos
+- Auxiliar na alimentação, higiene e descanso das crianças.
+- Observar e atender às necessidades individuais (trocar fraldas, ajudar no banheiro, etc.).
+- Promover hábitos de autonomia (como lavar as mãos, guardar brinquedos).
+## 3. Desenvolvimento Infantil
+- Estimular a linguagem, coordenação motora fina e grossa, criatividade e socialização.
+- Trabalhar conceitos básicos como cores, formas, números e letras de forma lúdica.
+- Identificar possíveis dificuldades de aprendizagem e encaminhar para profissionais especializados, se necessário.
+## 4. Socialização e Emoções
+- Promover a interação entre as crianças, ensinando valores como respeito e cooperação.
+- Ajudar na resolução de conflitos (brigas, choros, birras).
+- Fortalecer a autoestima e a expressão emocional das crianças.
+## 5. Observação e Registro
+- Fazer relatórios e registros diários sobre o desenvolvimento de cada criança.
+- Manter contato com a família, informando sobre progressos e eventuais preocupações.
+## 6. Ambiente Seguro e Estimulante
+- Organizar a sala de aula de forma acolhedora e segura.
+- Garantir que os materiais e brinquedos estejam em boas condições.
+## 7. Trabalho em Equipe
+- Participar de reuniões pedagógicas com outros Educadores e coordenadores.
+- Colaborar com profissionais multidisciplinares (psicólogos, fonoaudiólogos, etc.).
+## 8. Adaptação e Inclusão
+- Ajudar crianças em processo de adaptação escolar (principalmente no início do ano).
+- Promover a inclusão de crianças com necessidades especiais.
+## Habilidades Importantes para uma Educadora Infantil
+✔ Paciência e amor por crianças
+✔ Criatividade para atividades lúdicas
+✔ Comunicação clara com pais e colegas
+✔ Observação atenta ao desenvolvimento infantil`;
+const CONTRATO_AJUDA = "Marcadores: {{NOME}} {{NOME_MAIUSC}} {{FUNCAO}} {{FUNCAO_MAIUSC}} {{CONTACTO}} {{NUMERO_BI}} {{NUIT}} {{ESTADO_CIVIL}} {{NATURALIDADE}} {{NACIONALIDADE}} {{DATA_NASC_EXTENSO}} {{DATA_INICIO_EXTENSO}} {{PRAZO_TEXTO}} {{SUBORDINACAO}} {{PROBATORIO_TEXTO}} {{SALARIO_TEXTO}} {{BENEFICIOS}} {{INSS_PCT}} {{FORMA_PAGAMENTO}} {{DIA_PAGAMENTO}} {{ESCOLA}} {{ESCOLA_MAIUSC}} {{SEDE}} {{NUIT_ESCOLA}} {{REPRESENTANTE}} {{REPRESENTANTE_CARGO}} {{REPRESENTANTE_CONTACTO}} {{CIDADE}} {{PROVINCIA}} {{DATA_ASSINATURA_EXTENSO}} {{TAREFAS}}. Linhas: @T título · @@ centrado a negrito · @SIG assinaturas · @PB nova página.";
+const CONTRATO_AJUDA_TAREFAS = 'Anexo: "## Título" = subtítulo a negrito · "- texto" = item · "✔ texto" = habilidade.';
+
+function dataExtensoPt(iso){
+  if(!iso) return '—';
+  const d=new Date(String(iso).slice(0,10)+'T00:00:00'); if(isNaN(d)) return '—';
+  return `${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`;
+}
+function diasExtenso(n){ return extenso(n).replace(/ (de meticais|meticais|metical)$/,''); }
+function modeloContratoEfectivo(f){
+  const m = state.contratosModelos.find(x=>x.funcao===f.funcao);
+  const texto = (m && /^@T /m.test(m.texto||'')) ? m.texto : TEXTO_CONTRATO_OFICIAL;
+  let tarefas = m && m.tarefas ? m.tarefas : '';
+  if(!tarefas && (f.funcao==='Educador(a) de Infância')) tarefas = TAREFAS_EDUCADOR;
+  return {texto, tarefas, personalizado:!!(m&&/^@T /m.test(m.texto||''))};
+}
+function dadosContrato(f,d){
+  const s=state.school||{}, l=state.legal||DEFAULT_LEGAL;
+  const sal=Number(d.salario||0);
+  const ben=[d.almoco==='sim'?'Direito a almoço nos dias lectivos':'Sem direito a almoço'];
+  if(Number(f.subsidioAlimentacao)) ben.push('subsídio de alimentação de '+fmtMZN(f.subsidioAlimentacao));
+  if(Number(f.subsidioTransporte)) ben.push('subsídio de transporte de '+fmtMZN(f.subsidioTransporte));
+  if(Number(f.subsidioOutros)) ben.push('outros subsídios de '+fmtMZN(f.subsidioOutros));
+  let prazo;
+  if(d.tipoContrato==='Termo Certo') prazo=` e seu término no dia ${fmtDate(d.dataFim).replace(/\//g,'.')}, sendo de prazo certo.`;
+  else if(d.tipoContrato==='Termo Incerto') prazo=', sendo de prazo incerto.';
+  else if(d.tipoContrato==='Período de Experiência') prazo=`, a título de período de experiência.`;
+  else prazo=', sendo por tempo indeterminado.';
+  const dias=Number(d.probatorioDias||0);
+  const escola=s.nome||'Colégio Mentes Brilhantes';
+  const funcao=f.funcao||'';
+  return {
+    NOME:f.nome, NOME_MAIUSC:(f.nome||'').toUpperCase(), FUNCAO:funcao, FUNCAO_MAIUSC:funcao.toUpperCase(),
+    CONTACTO:f.contacto||'—', NUMERO_BI:f.numeroBI||'—', NUIT:f.nuit||'—', ESTADO_CIVIL:f.estadoCivil||'—', NATURALIDADE:f.naturalidade||'—', NACIONALIDADE:f.nacionalidade||'Moçambicana',
+    DATA_NASC_EXTENSO:dataExtensoPt(f.dataNascimento), DATA_INICIO_EXTENSO:dataExtensoPt(d.dataInicio), PRAZO_TEXTO:prazo,
+    SUBORDINACAO:d.subordinadoA||'Directora Pedagógica', PROBATORIO_TEXTO:`${dias} (${diasExtenso(dias).toUpperCase()})`,
+    SALARIO_TEXTO:`${sal.toLocaleString('pt-MZ',{minimumFractionDigits:2,maximumFractionDigits:2})} MT (${extenso(sal).replace(/^./,c=>c.toUpperCase())})`,
+    BENEFICIOS:ben.join('; ')+'.', INSS_PCT:((l.inssEmpregado||0.03)*100).toFixed(0).replace('.',',')+'%',
+    FORMA_PAGAMENTO:d.formaPagamento||'transferência bancária', DIA_PAGAMENTO:String(d.diaPagamento||5).padStart(2,'0'),
+    ESCOLA:escola, ESCOLA_MAIUSC:escola.toUpperCase(), SEDE:s.endereco||'—', NUIT_ESCOLA:s.nuit||'—',
+    REPRESENTANTE:s.representante||'—', REPRESENTANTE_CARGO:s.representanteCargo||'Director Geral', REPRESENTANTE_CONTACTO:s.representanteContacto||s.telefone||'—',
+    CIDADE:d.cidade||'Nampula', PROVINCIA:d.provincia||d.cidade||'Nampula', DATA_ASSINATURA_EXTENSO:dataExtensoPt(d.dataAssinatura),
+    ARTIGO_FUNCAO:'do(a) '+funcao
+  };
+}
+function blocosContrato(f,d,modelo){
+  const map=dadosContrato(f,d);
+  const sub=t=>{ Object.keys(map).forEach(k=>{ t=t.split('{{'+k+'}}').join(map[k]); }); return t; };
+  let texto=modelo.texto;
+  texto=texto.split('{{TAREFAS}}').join(modelo.tarefas||'');
+  const out=[];
+  sub(texto).split('\n').forEach(raw=>{
+    const l=raw.replace(/\s+$/,''); if(!l.trim()) return;
+    if(l.startsWith('@T ')) out.push({k:'title',t:l.slice(3)});
+    else if(l.startsWith('@@')) out.push({k:'center',t:l.slice(2)});
+    else if(l.trim()==='@SIG') out.push({k:'sig',a:map.REPRESENTANTE,b:map.NOME_MAIUSC});
+    else if(l.trim()==='@PB') out.push({k:'pb'});
+    else if(l.startsWith('## ')) out.push({k:'h',t:l.slice(3)});
+    else if(l.startsWith('- ')) out.push({k:'bul',t:l.slice(2)});
+    else if(l.startsWith('✔')) out.push({k:'tick',t:l.replace(/^✔\s*/,'')});
+    else if(/^(\d+\.|[a-z]\))\s/.test(l)) out.push({k:'li',t:l});
+    else out.push({k:'p',t:l});
+  });
+  // o anexo só aparece se tiver tarefas
+  if(!(modelo.tarefas||'').trim()){ const i=out.findIndex(b=>b.k==='pb'); if(i>=0) out.splice(i); }
+  return out;
+}
+function htmlContrato(blocos){
+  const css=`<style>@page{size:A5;margin:12mm 10mm 14mm 12mm;@bottom-right{content:counter(page);font:8pt 'Bookman Old Style',Georgia,serif;}}
+    .ct{font-family:'Bookman Old Style','Book Antiqua',Georgia,serif;font-size:9.5pt;line-height:1.42;color:#000;max-width:126mm;margin:0 auto;}
+    .ct .logo{display:block;margin:0 auto 4mm;width:30mm;height:auto;}
+    .ct h1{font-size:12pt;text-align:center;margin:3mm 0 4mm;} .ct .c{text-align:center;font-weight:bold;margin:3mm 0 0;}
+    .ct p{text-align:justify;margin:0 0 2mm;} .ct .li{padding-left:6mm;} .ct .bul{padding-left:9mm;text-indent:-3mm;} .ct h3{font-size:9.5pt;margin:3mm 0 1mm;}
+    .ct .sig{display:flex;gap:10mm;margin-top:12mm;text-align:center;page-break-inside:avoid;} .ct .sig div{flex:1;border-top:1px solid #000;padding-top:2mm;}
+    .ct .pb{page-break-before:always;}</style>`;
+  let h=`<div class="ct" id="print-area"><img class="logo" src="${LOGO_URI}" alt="">`; let pb=false;
+  blocos.forEach(b=>{
+    if(b.k==='pb'){ pb=true; return; }
+    const cls=pb?' class="pb"':''; 
+    if(b.k==='title'){ h+=`<h1${cls}>${esc(b.t)}</h1>`; pb=false; return; }
+    pb=false;
+    if(b.k==='center') h+=`<p class="c">${esc(b.t)}</p>`;
+    else if(b.k==='h') h+=`<h3>${esc(b.t)}</h3>`;
+    else if(b.k==='bul') h+=`<p class="bul">•&nbsp; ${esc(b.t)}</p>`;
+    else if(b.k==='tick') h+=`<p class="li">✔ ${esc(b.t)}</p>`;
+    else if(b.k==='li') h+=`<p class="li">${esc(b.t)}</p>`;
+    else if(b.k==='sig') h+=`<div class="sig"><div>CONTRATANTE<br><br><b>${esc(b.a)}</b></div><div>CONTRATADO(A)<br><br><b>${esc(b.b)}</b></div></div>`;
+    else h+=`<p>${esc(b.t)}</p>`;
+  });
+  return css+h+'</div>';
+}
+async function carregarDocx(){
+  if(!window.docx) await carregarScriptUrl('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js');
+  return window.docx;
+}
+async function wordContrato(blocos,nome){
+  let D; try{ D=await carregarDocx(); }catch(e){ toast('Módulo Word indisponível (sem Internet). Use Imprimir → Guardar como PDF.','err'); return; }
+  const FONT='Bookman Old Style';
+  const b64=LOGO_URI.split(',')[1]; const bin=atob(b64); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  const run=(t,o)=>new D.TextRun({text:t,font:FONT,size:19,...(o||{})});
+  const kids=[new D.Paragraph({alignment:D.AlignmentType.CENTER,spacing:{after:160},children:[new D.ImageRun({data:bytes,transformation:{width:90,height:90}})]})];
+  let pb=false;
+  blocos.forEach(b=>{
+    if(b.k==='pb'){ pb=true; return; }
+    const base={pageBreakBefore:pb}; pb=false;
+    if(b.k==='title') kids.push(new D.Paragraph({...base,alignment:D.AlignmentType.CENTER,spacing:{before:120,after:200},children:[run(b.t,{bold:true,size:24})]}));
+    else if(b.k==='center') kids.push(new D.Paragraph({...base,alignment:D.AlignmentType.CENTER,keepNext:true,spacing:{before:100,after:0,line:300},children:[run(b.t,{bold:true})]}));
+    else if(b.k==='h') kids.push(new D.Paragraph({...base,keepNext:true,spacing:{before:100,after:20},children:[run(b.t,{bold:true})]}));
+    else if(b.k==='bul') kids.push(new D.Paragraph({...base,indent:{left:420,hanging:220},spacing:{after:20,line:236},children:[run('•  '+b.t)]}));
+    else if(b.k==='tick') kids.push(new D.Paragraph({...base,indent:{left:300},spacing:{after:20,line:236},children:[run('✔ '+b.t,{font:'Segoe UI Symbol'})]}));
+    else if(b.k==='li') kids.push(new D.Paragraph({...base,alignment:D.AlignmentType.JUSTIFIED,indent:{left:300},spacing:{after:80,line:300},children:[run(b.t)]}));
+    else if(b.k==='sig'){
+      const none={style:D.BorderStyle.NONE,size:0,color:'FFFFFF'}; const nb={top:none,bottom:none,left:none,right:none};
+      const cell=(tit,nm)=>new D.TableCell({borders:{...nb,top:{style:D.BorderStyle.SINGLE,size:6,color:'000000'}},width:{size:3100,type:D.WidthType.DXA},margins:{top:80},children:[
+        new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[run(tit)]}),new D.Paragraph({alignment:D.AlignmentType.CENTER,spacing:{before:120},children:[run(nm,{bold:true})]})]});
+      const gap=new D.TableCell({borders:nb,width:{size:700,type:D.WidthType.DXA},children:[new D.Paragraph('')]});
+      kids.push(new D.Paragraph({spacing:{before:500},children:[]}));
+      kids.push(new D.Table({width:{size:6900,type:D.WidthType.DXA},borders:{top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none},rows:[new D.TableRow({cantSplit:true,children:[cell('CONTRATANTE',b.a),gap,cell('CONTRATADO(A)',b.b)]})]}));
+    }
+    else kids.push(new D.Paragraph({...base,alignment:D.AlignmentType.JUSTIFIED,spacing:{after:80,line:300},children:[run(b.t)]}));
+  });
+  const doc=new D.Document({sections:[{properties:{page:{size:{width:8391,height:11906},margin:{top:700,right:600,bottom:700,left:700}}},
+    footers:{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.RIGHT,children:[new D.TextRun({children:['Página ',D.PageNumber.CURRENT],font:FONT,size:16})]})]})},children:kids}]});
+  const blob=await D.Packer.toBlob(doc); baixarFicheiro(blob,nome+'.docx');
+}
+async function pdfContrato(blocos,nome){
+  let J; try{ J=await carregarPDF(); }catch(e){ toast('Módulo PDF indisponível (sem Internet). Use Imprimir → Guardar como PDF.','err'); return; }
+  const doc=new J({unit:'mm',format:'a5'}); const W=148,H=210,ML=12,MR=10,MT=11,MB=12, TW=W-ML-MR; let y=MT;
+  const nova=()=>{ doc.addPage(); y=MT; };
+  const garante=h=>{ if(y+h>H-MB) nova(); };
+  try{ doc.addImage(LOGO_URI,'JPEG',W/2-15,y,30,30); }catch(e){} y+=35;
+  const LH=4.4;
+  const para=(t,o)=>{ o=o||{}; doc.setFont('times',o.bold?'bold':'normal'); doc.setFontSize(o.size||9.5);
+    const lines=doc.splitTextToSize(pdfTxt(t),TW-(o.ind||0)); 
+    lines.forEach((ln,i)=>{ garante(LH); const ultima=i===lines.length-1;
+      if(o.center) doc.text(ln,W/2,y,{align:'center'});
+      else if(o.just&&!ultima&&lines.length>1) doc.text(ln,ML+(o.ind||0),y,{align:'justify',maxWidth:TW-(o.ind||0)});
+      else doc.text(ln,ML+(o.ind||0),y); y+=LH; }); y+=o.after||1.5; };
+  let pbf=false;
+  blocos.forEach(b=>{
+    if(b.k==='pb'){ nova(); return; }
+    if(b.k==='title') para(b.t,{bold:true,size:12,center:true,after:2.5});
+    else if(b.k==='center'){ garante(LH*2); para(b.t,{bold:true,center:true,after:0}); }
+    else if(b.k==='h'){ garante(LH*3); para(b.t,{bold:true,after:0}); }
+    else if(b.k==='bul') para('-  '+b.t,{ind:5,after:0.4});
+    else if(b.k==='tick') para('+ '+b.t,{ind:3,after:0.4});
+    else if(b.k==='li') para(b.t,{ind:5,just:true});
+    else if(b.k==='sig'){ garante(42); y+=20; const w=(TW-10)/2; doc.setFont('times','normal'); doc.setFontSize(9.5);
+      [[ML,'CONTRATANTE',b.a],[ML+w+10,'CONTRATADO(A)',b.b]].forEach(([x,tit,nm])=>{ doc.line(x,y,x+w,y); doc.text(tit,x+w/2,y+5,{align:'center'}); doc.setFont('times','bold'); doc.text(pdfTxt(nm),x+w/2,y+10,{align:'center'}); doc.setFont('times','normal'); }); y+=13; }
+    else para(b.t,{just:true});
+  });
+  const n=doc.internal.getNumberOfPages(); for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont('times','normal'); doc.setFontSize(8); doc.text(String(i),W-MR,H-7,{align:'right'}); }
+  doc.save(nome+'.pdf');
+}
+let _contratoAtual=null;
+function gerarContrato(){
+  const fid = document.getElementById('ctr-func').value;
+  if(!fid){ toast("Seleccione um funcionário.","err"); return; }
+  const f = state.funcionarios.find(x=>x.id===fid);
+  const falta=[]; if(!f.numeroBI) falta.push('Nº do BI'); if(!f.dataNascimento) falta.push('data de nascimento'); if(!f.estadoCivil) falta.push('estado civil'); if(!f.naturalidade) falta.push('naturalidade');
+  const s=state.school||{}; const faltaEsc=[]; if(!s.endereco) faltaEsc.push('endereço'); if(!s.nuit) faltaEsc.push('NUIT'); if(!s.representante) faltaEsc.push('nome do representante');
+  openFormModal({
+    title:`Contrato de trabalho — ${f.nome}`, wide:true,
+    fields:[
+      ...(falta.length||faltaEsc.length?[{type:'section',label:'⚠ Dados em falta: '+[falta.length?'ficha do funcionário ('+falta.join(', ')+')':'',faltaEsc.length?'Configurações → Escola ('+faltaEsc.join(', ')+')':''].filter(Boolean).join(' · ')}]:[]),
+      {key:'salario',label:'Salário base (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'tipoContrato',label:'Tipo de contrato',type:'select',half:true,options:['Termo Certo','Termo Incerto','Efectivo','Período de Experiência']},
+      {key:'dataInicio',label:'Data de início',type:'date',required:true,half:true},
+      {key:'dataFim',label:'Data de término (termo certo)',type:'date',half:true},
+      {key:'probatorioDias',label:'Período probatório (dias)',type:'number',half:true},
+      {key:'subordinadoA',label:'Subordinado(a) à',half:true},
+      {key:'almoco',label:'Direito a almoço nos dias lectivos',type:'select',half:true,options:[['sim','Sim'],['nao','Não']]},
+      {key:'formaPagamento',label:'Forma de pagamento',half:true},
+      {key:'diaPagamento',label:'Pago até ao dia (mês seguinte)',type:'number',half:true},
+      {key:'cidade',label:'Cidade da assinatura',half:true},
+      {key:'provincia',label:'Província (foro competente)',half:true},
+      {key:'dataAssinatura',label:'Data da assinatura',type:'date',half:true}
+    ],
+    initial:{salario:f.salarioBase||0,tipoContrato:(f.tipoContrato&&f.tipoContrato!=='Efectivo')?f.tipoContrato:(f.contratoFim?'Termo Certo':'Termo Certo'),dataInicio:f.dataAdmissao||todayISO(),dataFim:f.contratoFim||'',
+      probatorioDias:90,subordinadoA:'Directora Pedagógica',almoco:'sim',formaPagamento:'transferência bancária',diaPagamento:5,cidade:'Nampula',provincia:'Nampula',dataAssinatura:f.dataAdmissao||todayISO()},
+    submitLabel:'Gerar contrato',
+    onSubmit: async(data)=>{
+      if(data.tipoContrato==='Termo Certo'&&!data.dataFim) throw new Error('Indique a data de término do contrato a termo certo.');
+      if(data.tipoContrato==='Termo Certo'&&data.dataFim<=data.dataInicio) throw new Error('A data de término deve ser depois da data de início.');
+      const upd={salarioBase:Number(data.salario),tipoContrato:data.tipoContrato,contratoFim:data.dataFim||''};
+      if(Number(f.salarioBase)!==upd.salarioBase||f.tipoContrato!==upd.tipoContrato||(f.contratoFim||'')!==upd.contratoFim) await db.collection('funcionarios').doc(f.id).update(upd);
+      const modelo=modeloContratoEfectivo(f);
+      const blocos=blocosContrato({...f,salarioBase:upd.salarioBase},data,modelo);
+      const nome='Contrato_'+(f.nome||'funcionario').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_')+'_'+todayISO();
+      _contratoAtual={blocos,nome};
+      setTimeout(()=>openModal(`<div class="modal-head"><h3>Contrato pronto — ${esc(f.nome)}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+        <div class="modal-body"><p>Modelo ${modelo.personalizado?'personalizado da função':'oficial'} · inclui o logo, os 12 artigos${modelo.tarefas?' e o anexo com a descrição de tarefas':''}.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button class="btn btn-primary" onclick="printHtml(htmlContrato(_contratoAtual.blocos))">🖨️ Imprimir</button>
+        <button class="btn btn-outline" onclick="pdfContrato(_contratoAtual.blocos,_contratoAtual.nome)">📄 PDF</button>
+        <button class="btn btn-outline" onclick="wordContrato(_contratoAtual.blocos,_contratoAtual.nome)">📝 Word (.docx)</button></div></div>
+        <div class="modal-foot"><button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>`),150);
+    }
+  });
+}
+function editModeloContrato(id){
+  const c = id? state.contratosModelos.find(x=>x.id===id) : {};
+  const legado = c.id && !/^@T /m.test(c.texto||'');
+  openFormModal({
+    title:id?"Editar Modelo de Contrato":"Novo Modelo de Contrato", wide:true,
+    fields:[
+      {key:'funcao',label:'Função aplicável',type:'select',required:true,options:FUNCOES_STAFF},
+      {key:'texto',label:'Texto do contrato',type:'textarea',required:true,rows:14,help:CONTRATO_AJUDA},
+      {key:'tarefas',label:'Descrição de tarefas (anexo)',type:'textarea',rows:10,help:CONTRATO_AJUDA_TAREFAS}
+    ],
+    initial: (c.id&&!legado)? c : {funcao:c.funcao||'',texto:TEXTO_CONTRATO_OFICIAL,tarefas:(c.tarefas)||''},
+    onSubmit: async(data)=>{
+      if(!/^@T /m.test(data.texto)) throw new Error('O texto deve começar com a linha "@T CONTRATO DE TRABALHO".');
+      if(id) await db.collection('contratosModelos').doc(id).update(data);
+      else await db.collection('contratosModelos').add(data);
+      toast("Modelo guardado.","ok");
+    }
+  });
+}
+function usarModeloOficial(){
+  confirmAction('Criar/repor o modelo oficial (logo, 12 artigos e anexo de tarefas) para todas as funções? Modelos personalizados serão substituídos.', async()=>{
+    const b=db.batch();
+    FUNCOES_STAFF.forEach(fn=>{
+      const ex=state.contratosModelos.find(m=>m.funcao===fn); const ref=ex?db.collection('contratosModelos').doc(ex.id):db.collection('contratosModelos').doc();
+      b.set(ref,{funcao:fn,texto:TEXTO_CONTRATO_OFICIAL,tarefas:(fn==='Educador(a) de Infância'?TAREFAS_EDUCADOR:((ex&&ex.tarefas)||''))});
+    });
+    await b.commit(); toast('Modelo oficial aplicado a todas as funções.','ok'); });
+}
+
+/* =================================================================
    21. CONFIGURAÇÕES  (apenas Director)
 ================================================================== */
 function renderConfig(){
@@ -4543,7 +4831,12 @@ function renderConfigEscola(){
       <div class="field"><label>NUIT</label><input id="cfg-nuit" value="${esc(s.nuit)}"></div>
       <div class="field"><label>Ano Lectivo</label><input id="cfg-ano" value="${esc(s.anoLectivo)}"></div>
     </div>
-    <div class="field"><label>Endereço</label><input id="cfg-end" value="${esc(s.endereco)}"></div>
+    <div class="field"><label>Endereço / sede (para os contratos)</label><input id="cfg-end" value="${esc(s.endereco)}" placeholder="cidade de Nampula, Província de Nampula, bairro de Marrere"></div>
+    <div class="field-row">
+      <div class="field"><label>Representante (nome)</label><input id="cfg-rep" value="${esc(s.representante)}"></div>
+      <div class="field"><label>Cargo do representante</label><input id="cfg-repcargo" value="${esc(s.representanteCargo||'Director Geral')}"></div>
+    </div>
+    <div class="field"><label>Contacto do representante</label><input id="cfg-repcont" value="${esc(s.representanteContacto)}"></div>
     <div class="field-row">
       <div class="field"><label>Telefone</label><input id="cfg-tel" value="${esc(s.telefone)}"></div>
       <div class="field"><label>Email</label><input id="cfg-email" value="${esc(s.email)}"></div>
@@ -4554,7 +4847,8 @@ function renderConfigEscola(){
 async function guardarConfigEscola(){
   const data = {nome:document.getElementById('cfg-nome').value.trim(),nuit:document.getElementById('cfg-nuit').value.trim(),
     anoLectivo:document.getElementById('cfg-ano').value.trim(),endereco:document.getElementById('cfg-end').value.trim(),
-    telefone:document.getElementById('cfg-tel').value.trim(),email:document.getElementById('cfg-email').value.trim()};
+    telefone:document.getElementById('cfg-tel').value.trim(),email:document.getElementById('cfg-email').value.trim(),
+    representante:document.getElementById('cfg-rep').value.trim(),representanteCargo:document.getElementById('cfg-repcargo').value.trim(),representanteContacto:document.getElementById('cfg-repcont').value.trim()};
   await db.collection('config').doc('school').set(data,{merge:true});
   state.school = {...state.school,...data};
   toast("Dados da escola actualizados.","ok");
