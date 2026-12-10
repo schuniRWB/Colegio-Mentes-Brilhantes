@@ -2643,7 +2643,7 @@ function livro(){
     const v=Number(d.valor||0);
     if(d.estado==='pago' && v>0 && d.data)
       L.push({id:'des:'+d.id,auto:true,data:d.data,conta:contaDaForma(d.formaPagamento),tipo:'saida',categoria:d.categoria||'Outras despesas',
-        descricao:d.descricao||'',valor:v,iva:ivaIncluido(v,d.ivaTaxa),forma:d.formaPagamento||''});
+        descricao:d.descricao||'',valor:v,iva:(d.ivaDedutivel!==undefined&&d.ivaDedutivel!==null)?Number(d.ivaDedutivel):ivaIncluido(v,d.ivaTaxa),forma:d.formaPagamento||''});
   });
   state.movimentos.forEach(m=>{
     L.push({id:'mov:'+m.id,docId:m.id,auto:false,data:m.data,conta:m.conta,tipo:m.tipo,categoria:m.categoria||'',descricao:m.descricao||'',
@@ -3194,35 +3194,67 @@ function imprimirInss(ano,mes){
   imprimirFin('APURAMENTO DE INSS E IRPS',`${MESES[mes]} de ${ano} · Total INSS a entregar: ${fmtMZN(sum('inss')+sum('inssPatronal'))}`,['Funcionário','Salário base','INSS trab.','INSS patronal','IRPS','Líquido'],rows);
 }
 
+const CLASSIF_DESP = ['Gastos com cozinha','Despesa de representação','1 de Junho','Electricidade','Material de higiene e limpeza','Despesas de transporte','Prestação de serviços','Despesas administrativas','Despesas administrativas (pedagógica)','Gastos financeiros','Material de manutenção e reparação','Imposto','Gastos com pessoal','Remuneração dos trabalhadores','Despesa de comunicação','Obra','Canalização','Ferramentas e utensílios de desgaste rápido','Equipamento básico','Equipamento e ferramentas de segurança','Publicidade e propaganda','Acção social','Visita','Presentes de criança','Despesas com consulta','Reembolsos'];
+const UNIDADES_DESP = ['Unidade','Quilogramas','Litros','Metical','Kilowatt-hora','Diário','Mensal','Anual'];
+function periodoDe(data){ const m=/^\d{4}-(\d{2})/.exec(data||''); return m? Number(m[1]) : ''; }
+// Valor sem IVA justificável e IVA dedutível: só quando há NUIT do fornecedor e n.º de documento
+function calcIvaDesp(valor,ivaTaxa,nuit,documento){
+  valor=Number(valor||0); const t=Number(ivaTaxa||0), just=!!(String(nuit||'').trim()&&String(documento||'').trim());
+  if(!just||t<=0) return {valorSemIva:0,ivaDedutivel:0};
+  const iva=ivaIncluido(valor,t); return {valorSemIva:r2(valor-iva),ivaDedutivel:iva};
+}
+const celMT = v=> (v===undefined||v===null||v===''||Number(v)===0)? '' : fmtMZN(v);
 function renderDespesas(){
   const lista = state.despesas.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||''));
-  const total = lista.filter(d=>d.estado==='pago').reduce((s,d)=>s+Number(d.valor||0),0);
-  const rows = lista.map(d=>`<tr><td><b>${esc(d.descricao)}</b></td><td>${esc(d.categoria||'—')}</td><td>${fmtDate(d.data)}</td><td>${fmtMZN(d.valor)}</td>
+  const pagas = lista.filter(d=>d.estado==='pago');
+  const total = pagas.reduce((s,d)=>s+Number(d.valor||0),0);
+  const semIva = pagas.reduce((s,d)=>s+Number(d.valorSemIva||0),0), ivaD = pagas.reduce((s,d)=>s+Number(d.ivaDedutivel||0),0);
+  const rows = lista.map(d=>{
+    const q = d.quantidade!==undefined&&d.quantidade!==''? d.quantidade : '';
+    return `<tr><td>${esc(d.requisicaoNumero||d.requisicao||'')}</td><td>${fmtDate(d.data)}</td><td>${d.periodo||periodoDe(d.data)}</td>
+    <td><b>${esc(d.descricao||'')}</b></td><td>${esc(d.produto||'')}</td><td>${esc(d.classificacao||d.categoria||'—')}</td><td>${esc(d.unidade||'')}</td>
+    <td>${esc(d.fornecedor||'')}</td><td>${esc(d.nuit||'')}</td><td>${esc(d.documento||'')}</td><td>${q}</td><td>${d.preco!==undefined&&d.preco!==''?fmtMZN(d.preco):''}</td>
+    <td>${fmtMZN(d.valor)}</td><td>${celMT(d.valorSemIva)}</td><td>${celMT(d.ivaDedutivel)}</td><td>${esc(d.utilizador||'')}</td>
     <td><span class="badge ${d.estado==='pago'?'badge-ok':'badge-warn'}">${d.estado==='pago'?'Paga':'Pendente'}</span></td>
-    <td class="row-actions"><button class="btn btn-danger btn-sm" onclick="deleteDoc('despesas','${d.id}','despesa')">Remover</button></td></tr>`).join('');
-  return `<div class="kpi" style="margin-bottom:16px;max-width:280px;"><div class="lbl">Total de Despesas Pagas</div><div class="val">${fmtMZN(total)}</div></div>
+    <td class="row-actions"><button class="btn btn-danger btn-sm" onclick="deleteDoc('despesas','${d.id}','despesa')">Remover</button></td></tr>`; }).join('');
+  return `<div class="grid-cols cols-4" style="margin-bottom:16px;">
+    <div class="kpi"><div class="lbl">Total de Despesas Pagas</div><div class="val">${fmtMZN(total)}</div></div>
+    <div class="kpi"><div class="lbl">Valor sem IVA justificável</div><div class="val">${fmtMZN(semIva)}</div></div>
+    <div class="kpi"><div class="lbl">IVA dedutível</div><div class="val">${fmtMZN(ivaD)}</div></div></div>
   <div class="card"><div class="card-head"><h3>Despesas (${lista.length})</h3>
     <button class="btn btn-primary btn-sm" onclick="editDespesa()">+ Nova Despesa</button></div>
-    ${tableShell(["Descrição","Categoria","Data","Valor","Estado","Acções"], rows, {emptyMsg:"Nenhuma despesa registada."})}</div>`;
+    <p class="faint" style="margin-bottom:8px;">As despesas pagas através de uma requisição aparecem aqui linha a linha, com o n.º da requisição. O valor sem IVA e o IVA dedutível só são calculados quando há NUIT do fornecedor e n.º do documento.</p>
+    ${tableShell(["Requisição","Data","Período","Descrição detalhada","Produto","Classificação","Unidade de medida","Fornecedor","NUIT","Documento","Quantidade","Preço","Valor","Valor sem IVA justificável","IVA dedutível","Utilizador","Estado","Acções"], rows, {emptyMsg:"Nenhuma despesa registada."})}</div>`;
 }
 function editDespesa(){
   openFormModal({
-    title:"Nova Despesa",
+    title:"Nova Despesa", wide:true,
     fields:[
-      {key:'descricao',label:'Descrição',required:true},
-      {key:'categoria',label:'Categoria',half:true},
-      {key:'valor',label:'Valor (MT)',type:'number',required:true,half:true},
-      {key:'formaPagamento',label:'Forma de Pagamento',type:'select',options:FORMAS_PAGAMENTO,half:true},
+      {key:'requisicaoNumero',label:'Requisição (n.º, se existir)',half:true},
       {key:'data',label:'Data',type:'date',required:true,half:true},
-      {key:'ivaTaxa',label:'IVA',type:'select',half:true,options:opcoesIva()},
+      {key:'descricao',label:'Descrição detalhada',required:true},
+      {key:'produto',label:'Produto',half:true},
+      {key:'classificacao',label:'Classificação',type:'select',required:true,half:true,options:[['','— Seleccionar —'],...CLASSIF_DESP]},
+      {key:'unidade',label:'Unidade de medida',type:'select',half:true,options:UNIDADES_DESP},
+      {key:'fornecedor',label:'Fornecedor',half:true},
+      {key:'nuit',label:'NUIT do fornecedor',half:true},
+      {key:'documento',label:'Documento (n.º da factura / VD / guia)',half:true},
+      {key:'quantidade',label:'Quantidade',type:'number',step:'0.01',required:true,half:true},
+      {key:'preco',label:'Preço unitário (MT)',type:'number',step:'0.01',required:true,half:true},
+      {key:'ivaTaxa',label:'IVA incluído no valor',type:'select',half:true,options:opcoesIva()},
+      {key:'formaPagamento',label:'Forma de Pagamento',type:'select',options:FORMAS_PAGAMENTO,half:true},
       {key:'estado',label:'Estado',type:'select',half:true,options:[['pago','Paga'],['pendente','Pendente']]}
     ],
-    initial:{data:todayISO(),ivaTaxa:'0',estado:'pago',formaPagamento:'Numerário'},
+    initial:{data:todayISO(),ivaTaxa:'0',estado:'pago',formaPagamento:'Numerário',unidade:'Unidade',quantidade:1},
     onSubmit: async(data)=>{
-      const valor=Number(data.valor||0);
+      const quantidade=Number(data.quantidade||0), preco=Number(data.preco||0), valor=r2(quantidade*preco);
+      if(!(valor>0)) throw new Error('O valor (quantidade × preço) tem de ser maior que zero.');
       if(data.estado==='pago' && contaDaForma(data.formaPagamento)==='caixa'){ const sc=saldosAte(); if(valor>sc.caixa+0.004) throw new Error('Saldo insuficiente em caixa: '+fmtMZN(sc.caixa)+'. Use outra forma de pagamento ou registe antes um levantamento.'); }
       if(data.estado==='pago' && contaDaForma(data.formaPagamento)==='banco'){ const sb=saldosAte(); if(valor>sb.banco+0.004) throw new Error('Saldo insuficiente no banco: '+fmtMZN(sb.banco)+'.'); }
-      await db.collection('despesas').add({...data,ivaTaxa:Number(data.ivaTaxa||0),criadoEm:new Date().toISOString()}); toast("Despesa registada.","ok"); }
+      const iv=calcIvaDesp(valor,data.ivaTaxa,data.nuit,data.documento);
+      await db.collection('despesas').add({...data,quantidade,preco,valor,categoria:data.classificacao,periodo:periodoDe(data.data),ivaTaxa:Number(data.ivaTaxa||0),
+        valorSemIva:iv.valorSemIva,ivaDedutivel:iv.ivaDedutivel,utilizador:state.nomeUtilizador||'',criadoEm:new Date().toISOString()});
+      toast("Despesa registada.","ok"); }
   });
 }
 
@@ -3406,7 +3438,7 @@ function renderNecessidades(){
       <td>${(r.itens||[]).length}</td><td><b>${fmtMZN(totalReq(r))}</b></td><td><span class="badge ${b[0]}">${b[1]}</span></td><td>${fluxo}</td>
       <td class="row-actions" style="white-space:nowrap;">
         <button class="btn btn-outline btn-sm" onclick="verRequisicao('${r.id}')">Ver / Imprimir</button>
-        ${pode&&(r.estado==='elaborada'||r.estado==='rejeitada')?`<button class="btn btn-outline btn-sm" onclick="editRequisicao('${r.id}')">Editar</button>`:''}
+        ${pode&&reqEditavel(r)?`<button class="btn btn-outline btn-sm" onclick="editRequisicao('${r.id}')">Editar</button>`:''}
         ${pode&&r.estado==='elaborada'?`<button class="btn btn-primary btn-sm" onclick="verificarRequisicao('${r.id}')">Verificar</button>`:''}
         ${dir&&r.estado==='verificada'?`<button class="btn btn-ok btn-sm" onclick="aprovarRequisicao('${r.id}')">Aprovar</button>`:''}
         ${((pode&&r.estado==='elaborada')||(dir&&r.estado==='verificada'))?`<button class="btn btn-danger btn-sm" onclick="rejeitarRequisicao('${r.id}')">Rejeitar</button>`:''}
@@ -3423,12 +3455,16 @@ function renderNecessidades(){
   <div class="card"><div class="card-head"><h3>Requisições (${lista.length})</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">${sel('festado',fe,Object.entries(ESTADOS_REQ).map(([k,v])=>[k,v[1]]),'Todos os estados')}${sel('fdep',fd,DEPARTAMENTOS.map(d=>[d,d]),'Todos os departamentos')}
     ${pode?`<button class="btn btn-primary btn-sm" onclick="editRequisicao()">+ Nova Requisição</button>`:''}</div></div>
-    <p class="faint" style="margin-bottom:8px;">Fluxo: quem elabora → quem verifica → quem aprova (Director) → pagamento (gera a despesa e sai do caixa/banco).</p>
-    ${tableShell(["Requisição","Departamento","Requisitante","Fornecedor","Itens","Total","Estado","Elaboração / Verificação / Aprovação","Acções"], rows, {emptyMsg:"Nenhuma requisição emitida."})}</div>`;
+    <p class="faint" style="margin-bottom:8px;">Fluxo: quem elabora → quem verifica → quem aprova (Director) → pagamento (gera as linhas de despesa e sai do caixa/banco). O Financeiro pode editar uma requisição enquanto não for aprovada nem rejeitada.</p>
+    ${tableShell(["Requisição / Data","Departamento","Utilizador (requisita)","Fornecedor","Itens","Total","Estado","Elaboração / Verificação / Aprovação","Acções"], rows, {emptyMsg:"Nenhuma requisição emitida."})}</div>`;
 }
-const reqLinhaHtml = it=>`<tr><td><input class="rq-desc" value="${esc(it.descricao||'')}" placeholder="Descrição do item" style="min-width:200px;"></td>
-  <td><input class="rq-qtd" type="number" min="0" step="0.01" value="${it.qtd===undefined?1:it.qtd}" oninput="reqRecalc()" style="width:80px;"></td>
-  <td><input class="rq-preco" type="number" min="0" step="0.01" value="${it.preco===undefined?0:it.preco}" oninput="reqRecalc()" style="width:110px;"></td>
+const reqSelOpts = (lista,v,ph)=>(ph?`<option value="">${ph}</option>`:'')+lista.map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('');
+const reqLinhaHtml = it=>`<tr><td><input class="rq-prod" value="${esc(it.produto||'')}" placeholder="Produto" style="min-width:110px;"></td>
+  <td><select class="rq-classif" style="min-width:150px;">${reqSelOpts(CLASSIF_DESP,it.classificacao||'','— Classificação —')}</select></td>
+  <td><select class="rq-unid" style="min-width:95px;">${reqSelOpts(UNIDADES_DESP,it.unidade||'Unidade')}</select></td>
+  <td><input class="rq-desc" value="${esc(it.descricao||'')}" placeholder="Descrição detalhada" style="min-width:180px;"></td>
+  <td><input class="rq-qtd" type="number" min="0" step="0.01" value="${it.qtd===undefined?1:it.qtd}" oninput="reqRecalc()" style="width:75px;"></td>
+  <td><input class="rq-preco" type="number" min="0" step="0.01" value="${it.preco===undefined?0:it.preco}" oninput="reqRecalc()" style="width:95px;"></td>
   <td class="rq-valor" style="white-space:nowrap;"><b></b></td>
   <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove();reqRecalc()">✕</button></td></tr>`;
 function reqRecalc(){
@@ -3440,19 +3476,24 @@ function reqRecalc(){
   const t=document.getElementById('req-total'); if(t) t.textContent=fmtMZN(tot);
 }
 function reqAddLinha(){ document.getElementById('req-itens').insertAdjacentHTML('beforeend', reqLinhaHtml({})); reqRecalc(); }
+// O Financeiro (e o Director) pode editar uma requisição enquanto não foi aprovada nem rejeitada
+const reqEditavel = r => !!r && (r.estado==='elaborada'||r.estado==='verificada');
 function editRequisicao(id){
   const r = id? state.requisicoes.find(x=>x.id===id) : {};
+  if(id && !reqEditavel(r)){ toast('Esta requisição já foi '+((ESTADOS_REQ[r.estado]||[0,r.estado])[1]).toLowerCase()+' e não pode ser editada.','err'); return; }
   const itens = (r.itens&&r.itens.length)? r.itens : [{descricao:'',qtd:1,preco:0}];
   const nomes = state.funcionarios.filter(f=>f.estado!=='inativo').map(f=>f.nome).sort();
   openModal(`<div class="modal-head"><h3>${id?'Editar requisição '+esc(r.numero):'Nova requisição'}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
   <div class="modal-body"><div id="req-form">
+    ${r.estado==='verificada'?`<div style="margin-bottom:10px;padding:8px 12px;background:#fff7e0;border:1px solid #f0c36d;border-radius:6px;font-size:13px;">Esta requisição já foi verificada. Ao guardar as alterações, volta ao estado "Elaborada" e tem de ser verificada de novo.</div>`:''}
     <div class="field-row"><div class="field"><label>Data *</label><input id="req-data" type="date" value="${esc(r.data||todayISO())}"></div>
       <div class="field"><label>Departamento *</label><select id="req-dep"><option value="">— Seleccionar —</option>${DEPARTAMENTOS.map(d=>`<option ${r.departamento===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div></div>
     <div class="field-row"><div class="field"><label>Pessoa que requisita *</label><input id="req-requisitante" list="req-nomes" value="${esc(r.requisitante||'')}"><datalist id="req-nomes">${nomes.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
-      <div class="field"><label>Fornecedor</label><input id="req-fornecedor" value="${esc(r.fornecedor||'')}"></div></div>
+      <div class="field"><label>Fornecedor</label><input id="req-fornecedor" value="${esc(r.fornecedor||'')}"></div>
+      <div class="field"><label>NUIT do fornecedor</label><input id="req-nuit" value="${esc(r.nuit||'')}"></div></div>
     <div class="field"><label>Justificação / observações</label><textarea id="req-obs" rows="2">${esc(r.observacoes||'')}</textarea></div>
     <h4 style="margin:10px 0 6px;">Itens</h4>
-    <div class="table-wrap no-export"><table><thead><tr><th>Descrição</th><th>Quantidade</th><th>Preço unit. (MT)</th><th>Valor</th><th></th></tr></thead><tbody id="req-itens">${itens.map(reqLinhaHtml).join('')}</tbody></table></div>
+    <div class="table-wrap no-export"><table style="min-width:0;"><thead><tr><th>Produto</th><th>Classificação</th><th>Unidade de medida</th><th>Descrição detalhada</th><th>Quantidade</th><th>Preço (MT)</th><th>Valor</th><th></th></tr></thead><tbody id="req-itens">${itens.map(reqLinhaHtml).join('')}</tbody></table></div>
     <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="reqAddLinha()">+ Adicionar item</button>
     <p style="text-align:right;margin-top:8px;font-size:15px;">Total: <b id="req-total"></b></p>
   </div></div>
@@ -3461,18 +3502,24 @@ function editRequisicao(id){
 }
 async function guardarRequisicao(id){
   const g = i=>document.getElementById(i).value.trim();
+  const atual = id? state.requisicoes.find(x=>x.id===id) : null;
+  if(id && !reqEditavel(atual)){ toast('Esta requisição já foi aprovada, rejeitada ou paga e não pode ser editada.','err'); closeModal(); return; }
   const itens = [...document.querySelectorAll('#req-itens tr')].map(tr=>{
-    const qtd=Number(tr.querySelector('.rq-qtd').value||0), preco=Number(tr.querySelector('.rq-preco').value||0);
-    return {descricao:tr.querySelector('.rq-desc').value.trim(), qtd, preco, valor:r2(qtd*preco)};
+    const qtd=Number(tr.querySelector('.rq-qtd').value||0), preco=Number(tr.querySelector('.rq-preco').value||0), desc=tr.querySelector('.rq-desc').value.trim();
+    return {produto:tr.querySelector('.rq-prod').value.trim()||desc.slice(0,40), classificacao:tr.querySelector('.rq-classif').value, unidade:tr.querySelector('.rq-unid').value||'Unidade',
+      descricao:desc, qtd, preco, valor:r2(qtd*preco)};
   }).filter(i=>i.descricao||i.valor);
   if(!g('req-dep')||!g('req-requisitante')||!g('req-data')){ toast('Preencha a data, o departamento e a pessoa que requisita.','err'); return; }
-  if(!itens.length || itens.some(i=>!i.descricao||!(i.qtd>0))){ toast('Cada item precisa de descrição e quantidade maior que zero.','err'); return; }
+  if(!itens.length || itens.some(i=>!i.descricao||!(i.qtd>0))){ toast('Cada item precisa de descrição detalhada e quantidade maior que zero.','err'); return; }
+  if(itens.some(i=>!i.classificacao)){ toast('Escolha a classificação de cada item.','err'); return; }
   const btn=document.getElementById('req-save'); btn.disabled=true;
   try{
-    const base = {data:g('req-data'),departamento:g('req-dep'),requisitante:g('req-requisitante'),fornecedor:g('req-fornecedor'),observacoes:g('req-obs'),itens,total:itens.reduce((s,i)=>s+i.valor,0)};
+    const base = {data:g('req-data'),periodo:periodoDe(g('req-data')),departamento:g('req-dep'),requisitante:g('req-requisitante'),fornecedor:g('req-fornecedor'),nuit:g('req-nuit'),observacoes:g('req-obs'),itens,total:r2(itens.reduce((s,i)=>s+i.valor,0))};
     if(id){
-      await db.collection('requisicoes').doc(id).update({...base,estado:'elaborada',rejeitadoPor:'',motivoRejeicao:'',verificadoPor:'',verificadoEm:'',aprovadoPor:'',aprovadoEm:''});
-      toast('Requisição actualizada.','ok');
+      const ed = {editadoPor:state.nomeUtilizador||'',editadoEm:new Date().toISOString()};
+      if(atual.estado==='verificada') Object.assign(ed,{estado:'elaborada',verificadoPor:'',verificadoEm:''});
+      await db.collection('requisicoes').doc(id).update({...base,...ed});
+      toast(atual.estado==='verificada'?'Requisição actualizada. Voltou a "Elaborada" e precisa de nova verificação.':'Requisição actualizada.','ok');
     }else{
       const {n,numero} = await proximoNumero('requisicao','REQ',4);
       await db.collection('requisicoes').add({...base,numero,seq:n,estado:'elaborada',elaboradoPor:state.nomeUtilizador||'',elaboradoEm:new Date().toISOString()});
@@ -3496,35 +3543,45 @@ function rejeitarRequisicao(id){
     onSubmit:async(d)=>{ await db.collection('requisicoes').doc(id).update({estado:'rejeitada',rejeitadoPor:state.nomeUtilizador||'',motivoRejeicao:d.motivo.trim(),rejeitadoEm:new Date().toISOString()}); toast('Requisição rejeitada.','ok'); }});
 }
 function pagarRequisicao(id){
-  const r=state.requisicoes.find(x=>x.id===id);
+  const r=state.requisicoes.find(x=>x.id===id); const total=totalReq(r);
   openFormModal({
-    title:`Pagar requisição ${r.numero}`,
+    title:`Pagar requisição ${r.numero} — ${fmtMZN(total)}`,
     fields:[
-      {key:'valor',label:'Valor pago (MT)',type:'number',step:'0.01',required:true,half:true},
       {key:'data',label:'Data do pagamento',type:'date',required:true,half:true},
       {key:'formaPagamento',label:'Forma de pagamento',type:'select',required:true,half:true,options:FORMAS_PAGAMENTO},
-      {key:'ivaTaxa',label:'IVA',type:'select',half:true,options:opcoesIva()},
-      {key:'documento',label:'N.º da factura / recibo do fornecedor'}
+      {key:'fornecedor',label:'Fornecedor',half:true},
+      {key:'nuit',label:'NUIT do fornecedor',half:true},
+      {key:'documento',label:'Documento (n.º da factura / VD / guia)',half:true},
+      {key:'ivaTaxa',label:'IVA incluído no valor',type:'select',half:true,options:opcoesIva()}
     ],
-    initial:{valor:totalReq(r),data:todayISO(),formaPagamento:'Numerário',ivaTaxa:'0'},
+    initial:{data:todayISO(),formaPagamento:'Numerário',fornecedor:r.fornecedor||'',nuit:r.nuit||'',ivaTaxa:'0'},
     submitLabel:'Confirmar pagamento',
     onSubmit:async(d)=>{
-      const valor=r2(d.valor); const conta=contaDaForma(d.formaPagamento); const s=saldosAte();
-      if(valor>s[conta]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(conta).toLowerCase()}: ${fmtMZN(s[conta])}.`);
-      const batch=db.batch(), dRef=db.collection('despesas').doc();
-      batch.set(dRef,{descricao:`Requisição ${r.numero}${r.fornecedor?' — '+r.fornecedor:''}`,categoria:r.departamento,valor,formaPagamento:d.formaPagamento,data:d.data,estado:'pago',
-        ivaTaxa:Number(d.ivaTaxa||0),documento:d.documento||'',requisicaoId:id,requisicaoNumero:r.numero,criadoEm:new Date().toISOString()});
-      batch.update(db.collection('requisicoes').doc(id),{estado:'paga',pagoEm:d.data,valorPago:valor,despesaId:dRef.id,pagoPor:state.nomeUtilizador||''});
-      await batch.commit(); toast('Requisição paga e despesa registada.','ok');
+      const itens=(r.itens||[]).filter(i=>Number(i.valor)>0);
+      if(!itens.length) throw new Error('A requisição não tem itens com valor.');
+      if(itens.length>400) throw new Error('Demasiados itens para um só pagamento (máx. 400).');
+      const conta=contaDaForma(d.formaPagamento); const s=saldosAte();
+      if(total>s[conta]+0.004) throw new Error(`Saldo insuficiente em ${contaNome(conta).toLowerCase()}: ${fmtMZN(s[conta])}.`);
+      const batch=db.batch(), ids=[], agora=new Date().toISOString();
+      itens.forEach(i=>{
+        const ref=db.collection('despesas').doc(); ids.push(ref.id);
+        const iv=calcIvaDesp(i.valor,d.ivaTaxa,d.nuit,d.documento);
+        batch.set(ref,{requisicaoNumero:r.numero,requisicaoId:id,data:d.data,periodo:periodoDe(d.data),descricao:i.descricao,produto:i.produto||'',classificacao:i.classificacao||'',categoria:i.classificacao||r.departamento,
+          unidade:i.unidade||'Unidade',fornecedor:d.fornecedor||'',nuit:d.nuit||'',documento:d.documento||'',quantidade:Number(i.qtd),preco:Number(i.preco),valor:r2(i.valor),
+          ivaTaxa:Number(d.ivaTaxa||0),valorSemIva:iv.valorSemIva,ivaDedutivel:iv.ivaDedutivel,departamento:r.departamento,formaPagamento:d.formaPagamento,estado:'pago',
+          utilizador:state.nomeUtilizador||r.requisitante||'',criadoEm:agora});
+      });
+      batch.update(db.collection('requisicoes').doc(id),{estado:'paga',pagoEm:d.data,valorPago:total,despesaId:ids[0],despesaIds:ids,pagoPor:state.nomeUtilizador||'',documento:d.documento||'',nuit:d.nuit||'',fornecedor:d.fornecedor||''});
+      await batch.commit(); toast(`Requisição paga: ${ids.length} linha(s) registada(s) em Despesas.`,'ok');
     }
   });
 }
 function specRequisicao(id){
   const r=state.requisicoes.find(x=>x.id===id);
-  return {titulo:`REQUISIÇÃO N.º ${r.numero}`, sub:`Data: ${fmtDate(r.data)} · Estado: ${(ESTADOS_REQ[r.estado]||[0,r.estado])[1]}`,
-    info:[['Departamento',r.departamento],['Pessoa que requisita',r.requisitante||''],['Fornecedor',r.fornecedor||''],['Justificação',r.observacoes||'']],
-    tabelas:[{titulo:'Itens requisitados',cols:['N.º','Descrição','Quantidade','Preço unit.','Valor'],
-      rows:[...(r.itens||[]).map((i,k)=>[String(k+1),i.descricao,String(i.qtd),fmtMZN(i.preco),fmtMZN(i.valor)]),['','','','TOTAL',fmtMZN(totalReq(r))]]}],
+  return {titulo:`REQUISIÇÃO N.º ${r.numero}`, sub:`Data: ${fmtDate(r.data)} · Período: ${r.periodo||periodoDe(r.data)} · Estado: ${(ESTADOS_REQ[r.estado]||[0,r.estado])[1]}`,
+    info:[['Departamento',r.departamento],['Pessoa que requisita',r.requisitante||''],['Fornecedor',r.fornecedor||''],['NUIT',r.nuit||''],['Documento',r.documento||''],['Justificação',r.observacoes||'']],
+    tabelas:[{titulo:'Itens requisitados',cols:['N.º','Produto','Classificação','Unidade','Descrição detalhada','Quantidade','Preço','Valor'],
+      rows:[...(r.itens||[]).map((i,k)=>[String(k+1),i.produto||'',i.classificacao||'',i.unidade||'',i.descricao,String(i.qtd),fmtMZN(i.preco),fmtMZN(i.valor)]),['','','','','','','TOTAL',fmtMZN(totalReq(r))]]}],
     assinaturas:[{label:'Elaborado por',nome:r.elaboradoPor||'',data:quando(r.elaboradoEm)},{label:'Verificado por',nome:r.verificadoPor||'',data:quando(r.verificadoEm)},{label:'Aprovado por',nome:r.aprovadoPor||'',data:quando(r.aprovadoEm)}]};
 }
 function verRequisicao(id){
