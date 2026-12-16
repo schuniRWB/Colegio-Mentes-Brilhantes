@@ -437,7 +437,7 @@ const state = {
   school:null, legal:null, descontos:null,
   alunos:[], turmas:[], matriculas:[], mensalidades:[], funcionarios:[], precos:[], processos:[], presencasAlunos:[], periodos:[], encargos:null, niveisCfg:null, finCfg:null, movimentos:[], fundos:[], fundoMov:[], reconciliacoes:[],
   contratosModelos:[], assiduidade:[], adiantamentos:[], folhas:[],
-  planos:[], pautas:[], horarios:[], despesas:[], necessidades:[], requisicoes:[], ativos:[], catalogo:[], vendas:[], variaveisFolha:[], usersList:[],
+  planos:[], pautas:[], horarios:[], despesas:[], necessidades:[], requisicoes:[], ativos:[], catalogo:[], vendas:[], variaveisFolha:[], stockProdutos:[], stockMov:[], rotasTransporte:[], transporteInscricoes:[], transportePagamentos:[], usersList:[],
   view:"dashboard", viewParams:{}, sidebarOpen:false, listenersOn:false
 };
 let unsubs = [];
@@ -699,10 +699,11 @@ const COLLECTIONS = ["alunos","turmas","matriculas","mensalidades","funcionarios
 const COLLECTIONS_FIN = ["movimentos","fundos","fundoMov","reconciliacoes","requisicoes","ativos"];
 const COLLECTIONS_SERV = ["catalogo","vendas"];      // diretor, financeiro, secretaria
 const COLLECTIONS_RH = ["variaveisFolha"];            // diretor, rh, financeiro
+const COLLECTIONS_OPS = ["stockProdutos","stockMov","rotasTransporte","transporteInscricoes","transportePagamentos"];   // diretor, financeiro, secretaria
 function colecoesDoPerfil(role){
   let c = COLLECTIONS.slice();
   if(role==='diretor'||role==='financeiro') c = c.concat(COLLECTIONS_FIN);
-  if(role==='diretor'||role==='financeiro'||role==='secretaria') c = c.concat(COLLECTIONS_SERV);
+  if(role==='diretor'||role==='financeiro'||role==='secretaria') c = c.concat(COLLECTIONS_SERV, COLLECTIONS_OPS);
   if(role==='secretaria') c.push('requisicoes');   // a Secretaria elabora requisições (não verifica, não aprova, não paga)
   if(role==='diretor'||role==='financeiro'||role==='rh') c = c.concat(COLLECTIONS_RH);
   return c;
@@ -754,22 +755,25 @@ const NAV_BY_ROLE = {
     {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"],["pedagogico","📚","Pedagógico"]]},
     {sec:"Recursos Humanos",items:[["funcionarios","👥","Funcionários"],["contratos","📄","Contratos"],["assiduidade","🕒","Assiduidade"],["adiantamentos","💰","Adiantamentos"],["folha","🧾","Folha de Salário"]]},
     {sec:"Financeiro",items:[["financeiro","🏦","Financeiro"],["servicos","🛍️","Serviços & Produtos"]]},
+    {sec:"Operações",items:[["aniversarios","🎂","Aniversários"],["alimentacao","🍽️","Alimentação & Stock"],["transporte","🚌","Transporte Escolar"]]},
     {sec:"Relatórios",items:[["relatorios","📑","Listas / Relatórios"]]},
     {sec:"Sistema",items:[["config","⚙️","Configurações"]]}
   ],
   financeiro:[
     {sec:"Geral",items:[["mensalidades","💳","Mensalidades"]]},
     {sec:"Financeiro",items:[["financeiro","🏦","Financeiro"],["servicos","🛍️","Serviços & Produtos"],["folha","🧾","Folha de Salário"],["relatorios","📑","Listas / Relatórios"]]},
+    {sec:"Operações",items:[["alimentacao","🍽️","Alimentação & Stock"],["transporte","🚌","Transporte Escolar"]]},
   ],
   rh:[
     {sec:"Recursos Humanos",items:[["funcionarios","👥","Funcionários"],["contratos","📄","Contratos"],["assiduidade","🕒","Assiduidade"],["adiantamentos","💰","Adiantamentos"],["folha","🧾","Folha de Salário"],["relatorios","📑","Listas / Relatórios"]]}
   ],
   secretaria:[
     {sec:"Académico",items:[["alunos","🧒","Alunos"],["matriculas","📝","Matrículas"],["mensalidades","💳","Mensalidades"],["servicos","🛍️","Serviços & Produtos"],["relatorios","📑","Listas / Relatórios"]]},
-    {sec:"Compras",items:[["requisicoes","📋","Requisições"]]}
+    {sec:"Compras",items:[["requisicoes","📋","Requisições"]]},
+    {sec:"Operações",items:[["aniversarios","🎂","Aniversários"],["alimentacao","🍽️","Alimentação & Stock"],["transporte","🚌","Transporte Escolar"]]}
   ],
   pedagogico:[
-    {sec:"Pedagógico",items:[["pedagogico","📚","Turmas & Alocação"],["alunos","🧒","Alunos"],["assiduidade","🕒","Assiduidade Educadores"],["relatorios","📑","Listas / Relatórios"]]}
+    {sec:"Pedagógico",items:[["pedagogico","📚","Turmas & Alocação"],["alunos","🧒","Alunos"],["aniversarios","🎂","Aniversários"],["assiduidade","🕒","Assiduidade Educadores"],["relatorios","📑","Listas / Relatórios"]]}
   ],
   professor:[
     {sec:"Minha Área",items:[["professor","🍎","Minhas Turmas"]]}
@@ -837,7 +841,7 @@ function navigate(view,params){
 
 const TITLES = {dashboard:"Dashboard",alunos:"Alunos",matriculas:"Matrículas",mensalidades:"Mensalidades",
   funcionarios:"Funcionários",contratos:"Contratos",assiduidade:"Assiduidade",adiantamentos:"Adiantamentos",
-  folha:"Folha de Salário",pedagogico:"Módulo Pedagógico",professor:"Minhas Turmas",financeiro:"Financeiro",servicos:"Serviços & Produtos",requisicoes:"Requisições",relatorios:"Listas / Relatórios",config:"Configurações"};
+  folha:"Folha de Salário",pedagogico:"Módulo Pedagógico",professor:"Minhas Turmas",financeiro:"Financeiro",servicos:"Serviços & Produtos",requisicoes:"Requisições",relatorios:"Listas / Relatórios",aniversarios:"Aniversários",alimentacao:"Alimentação & Stock",transporte:"Transporte Escolar",config:"Configurações"};
 
 function allowedViewsForRole(role){
   const secs = NAV_BY_ROLE[role]||[];
@@ -866,7 +870,7 @@ function render(){
     dashboard:renderDashboard, alunos:renderAlunos, matriculas:renderMatriculas, mensalidades:renderMensalidades,
     funcionarios:renderFuncionarios, contratos:renderContratos, assiduidade:renderAssiduidade,
     adiantamentos:renderAdiantamentos, folha:renderFolha, pedagogico:renderPedagogico,
-    professor:renderProfessorArea, financeiro:renderFinanceiro, servicos:renderServicos, requisicoes:renderRequisicoesPag, relatorios:renderRelatorios, config:renderConfig
+    professor:renderProfessorArea, financeiro:renderFinanceiro, servicos:renderServicos, requisicoes:renderRequisicoesPag, relatorios:renderRelatorios, aniversarios:renderAniversarios, alimentacao:renderAlimentacao, transporte:renderTransporte, config:renderConfig
   };
   const fn = renderers[state.view];
   docInfoAtual = null;
@@ -874,6 +878,7 @@ function render(){
   if(fn && fn._after) fn._after();
   try{ pautaRecalc(); }catch(e){}
   atualizarBarraDoc();
+  try{ alertasAoEntrar(); }catch(e){}
 }
 function todayLong(){
   return new Date().toLocaleDateString('pt-MZ',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
@@ -1035,7 +1040,7 @@ function renderDashboard(){
         <div style="display:flex;justify-content:space-between;"><span>📌 Requisições em curso</span><b class="${necessidadesPendentes?'badge badge-warn':''}" style="padding:${necessidadesPendentes?'3px 9px':'0'}">${necessidadesPendentes}</b></div>
       </div>
     </div>
-  </div>`;
+  </div>${dashOpsHtml()}`;
 }
 
 /* =================================================================
@@ -2607,7 +2612,7 @@ function editPlano(id){
    Caixa e Banco, fluxo financeiro, fundo de maneio, reconciliação bancária,
    balancete, apuramento de IVA e INSS, despesas e necessidades.
 ================================================================== */
-const CATEG_ENTRADA = ['Fardas / Material','Cantina / Outros serviços','Donativos','Juros bancários','Outras receitas'];
+const CATEG_ENTRADA = ['Fardas / Material','Cantina / Outros serviços','Transporte escolar','Donativos','Juros bancários','Outras receitas'];
 const CATEG_SAIDA = ['Salários','INSS','IRPS (retenção)','IVA','Água / Energia / Comunicações','Material didáctico','Manutenção','Alimentação','Transporte','Rendas','Comissões bancárias','Outras despesas'];
 const pad2 = n=>String(n).padStart(2,'0');
 const r2 = x=>Math.round((Number(x||0)+Number.EPSILON)*100)/100;
@@ -2640,6 +2645,12 @@ function livro(){
     if(v.estado==='paga' && t>0 && (v.dataPagamento||v.data))
       L.push({id:'ven:'+v.id,auto:true,data:v.dataPagamento||v.data,conta:contaDaForma(v.formaPagamento),tipo:'entrada',categoria:'Cantina / Outros serviços',
         descricao:`Venda ${v.numero} — ${v.clienteNome||''}`,valor:t,iva:ivaIncluido(t,0)+Number(v.ivaTotal||0),forma:v.formaPagamento||''});
+  });
+  (state.transportePagamentos||[]).forEach(p=>{
+    const v=Number(p.valor||0);
+    if(p.estado!=='anulado' && v>0 && p.data){ const a=state.alunos.find(x=>x.id===p.alunoId);
+      L.push({id:'trp:'+p.id,auto:true,data:p.data,conta:contaDaForma(p.formaPagamento),tipo:'entrada',categoria:'Transporte escolar',
+        descricao:`Transporte ${p.numero||''} ${MESES[Number(p.mes)]||''}/${p.ano||''} — ${a?a.nome:''}`,valor:v,iva:0,forma:p.formaPagamento||''}); }
   });
   state.despesas.forEach(d=>{
     const v=Number(d.valor||0);
@@ -3207,9 +3218,14 @@ function calcIvaDesp(valor,ivaTaxa,nuit,documento){
 }
 const celMT = v=> (v===undefined||v===null||v===''||Number(v)===0)? '' : fmtMZN(v);
 function renderDespesas(){
-  const lista = state.despesas.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  const pp=state.viewParams, dde=pp.dde||'', dat=pp.dat||'', dcl=pp.dcl||'';
+  const lista = state.despesas.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||'')).filter(d=>(!dde||d.data>=dde)&&(!dat||d.data<=dat)&&(!dcl||(d.classificacao||d.categoria)===dcl));
   const pagas = lista.filter(d=>d.estado==='pago');
   const total = pagas.reduce((s,d)=>s+Number(d.valor||0),0);
+  const tdp = totaisDespesas();
+  const mapa={}; pagas.forEach(d=>{ const c=d.classificacao||d.categoria||'Sem classificação'; const m=mapa[c]||(mapa[c]={n:0,v:0}); m.n++; m.v+=Number(d.valor||0); });
+  const rowsMapa = Object.entries(mapa).sort((a,b)=>b[1].v-a[1].v).map(([c,m])=>`<tr><td><b>${esc(c)}</b></td><td>${m.n}</td><td>${fmtMZN(m.v)}</td><td>${total>0?(m.v/total*100).toFixed(1)+'%':''}</td></tr>`).join('');
+  const classesUsadas=[...new Set([...CLASSIF_DESP,...state.despesas.map(d=>d.classificacao||d.categoria).filter(Boolean)])].sort();
   const semIva = pagas.reduce((s,d)=>s+Number(d.valorSemIva||0),0), ivaD = pagas.reduce((s,d)=>s+Number(d.ivaDedutivel||0),0);
   const rows = lista.map(d=>{
     const q = d.quantidade!==undefined&&d.quantidade!==''? d.quantidade : '';
@@ -3223,11 +3239,20 @@ function renderDespesas(){
     <div class="kpi"><div class="lbl">Total de Despesas Pagas</div><div class="val">${fmtMZN(total)}</div></div>
     <div class="kpi"><div class="lbl">Valor sem IVA justificável</div><div class="val">${fmtMZN(semIva)}</div></div>
     <div class="kpi"><div class="lbl">IVA dedutível</div><div class="val">${fmtMZN(ivaD)}</div></div></div>
+  <div class="grid-cols cols-4" style="margin-bottom:16px;">
+    <div class="kpi"><div class="lbl">Despesas pagas — hoje</div><div class="val">${fmtMZN(tdp.dia)}</div></div>
+    <div class="kpi"><div class="lbl">Despesas pagas — esta semana</div><div class="val">${fmtMZN(tdp.semana)}</div></div>
+    <div class="kpi"><div class="lbl">Despesas pagas — este mês</div><div class="val">${fmtMZN(tdp.mes)}</div></div></div>
+  <div class="card" style="margin-bottom:14px;"><div class="card-head"><h3>Filtrar por período</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <input type="date" value="${esc(dde)}" onchange="setDesp('dde',this.value)" title="De"><input type="date" value="${esc(dat)}" onchange="setDesp('dat',this.value)" title="Até">
+    <select onchange="setDesp('dcl',this.value)" style="width:auto;"><option value="">Todas as classificações</option>${classesUsadas.map(c=>`<option ${dcl===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+    <button class="btn btn-outline btn-sm" onclick="navigate('financeiro',{tab:'despesas'})">Limpar</button></div></div></div>
   <div class="card"><div class="card-head"><h3>Despesas (${lista.length})</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="novaDespesaComoRequisicao()">+ Nova Despesa (via requisição)</button>
     ${canEditModule('diretor')?`<button class="btn btn-outline btn-sm" onclick="editDespesa()">Registo directo (Director)</button>`:''}</div></div>
     <p class="faint" style="margin-bottom:8px;">Uma nova despesa nasce como requisição (elaborada → verificada → aprovada → paga) e só entra aqui, linha a linha, depois de paga. As despesas pagas através de uma requisição aparecem aqui linha a linha, com o n.º da requisição. O valor sem IVA e o IVA dedutível só são calculados quando há NUIT do fornecedor e n.º do documento.</p>
-    ${tableShell(["Requisição","Data","Período","Descrição detalhada","Produto","Classificação","Unidade de medida","Fornecedor","NUIT","Documento","Quantidade","Preço","Valor","Valor sem IVA justificável","IVA dedutível","Utilizador","Estado","Acções"], rows, {emptyMsg:"Nenhuma despesa registada."})}</div>`;
+    ${tableShell(["Requisição","Data","Período","Descrição detalhada","Produto","Classificação","Unidade de medida","Fornecedor","NUIT","Documento","Quantidade","Preço","Valor","Valor sem IVA justificável","IVA dedutível","Utilizador","Estado","Acções"], rows, {emptyMsg:"Nenhuma despesa registada."})}</div>
+  <div class="card" style="margin-top:14px;"><div class="card-head"><h3>Mapa de despesas por classificação (pagas)</h3></div>${tableShell(["Classificação","Linhas","Total","% do total"], rowsMapa, {emptyMsg:"Sem despesas pagas no período."})}</div>`;
 }
 function novaDespesaComoRequisicao(){
   if(!canEditModule('diretor','financeiro')){ toast('Sem permissão.','err'); return; }
@@ -3507,8 +3532,8 @@ function reqRecalc(){
 function reqAddLinha(){ document.getElementById('req-itens').insertAdjacentHTML('beforeend', reqLinhaHtml({})); reqRecalc(); }
 // O Financeiro (e o Director) pode editar uma requisição enquanto não foi aprovada nem rejeitada
 const reqEditavel = r => !!r && (r.estado==='elaborada'||r.estado==='verificada');
-function editRequisicao(id){
-  const r = id? state.requisicoes.find(x=>x.id===id) : {};
+function editRequisicao(id,pre){
+  const r = id? state.requisicoes.find(x=>x.id===id) : (pre||{});
   if(id && !podeEditarReq(r)){ toast('Esta requisição já foi '+((ESTADOS_REQ[r.estado]||[0,r.estado])[1]).toLowerCase()+' e não pode ser editada.','err'); return; }
   const itens = (r.itens&&r.itens.length)? r.itens : [{descricao:'',qtd:1,preco:0}];
   const nomes = state.funcionarios.filter(f=>f.estado!=='inativo').map(f=>f.nome).sort();
@@ -3737,6 +3762,36 @@ const RELATORIOS = [
       L.sort((a,b)=>a.mm-b.mm||a.dd-b.dd||a.r[1].localeCompare(b.r[1]));
       return {cols:['Dia/Mês','Nome','Tipo','Data de nascimento','Idade a completar','Turma / Função','Contacto'],rows:L.map(x=>x.r),sub:m==='todos'?'Todos os meses':MESES[m]};
     }},
+  {id:'stock_atual',nome:'Stock Actual de Produtos',grupo:'Alimentação & Stock',roles:['diretor','financeiro','secretaria'],filtros:[],
+    gerar:p=>{ const C=stockCalc(),pes=pessoasRefeicao(); const l=state.stockProdutos.slice().sort((a,b)=>a.nome.localeCompare(b.nome));
+      return {cols:['Produto','Categoria','Unidade','Stock actual','Mínimo','Custo médio','Valor em stock','Estado'],rows:l.map(x=>{ const o=C.prods[x.id]; return [x.nome,x.categoria||'',x.unidade||'',String(o.qtd),String(x.stockMinimo||0),fmtMZN(o.custoMedio),fmtMZN(o.valor),estadoStock(x,o,pes)[1]]; }),sub:'Posição a '+fmtDate(todayISO())}; }},
+  {id:'consumo_periodo',nome:'Consumo de Alimentos por Período',grupo:'Alimentação & Stock',roles:['diretor','financeiro','secretaria'],filtros:[FILTRO.de,FILTRO.ate],
+    gerar:p=>{ const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO(), C=stockCalc(), o={};
+      C.movs.filter(m=>m.tipo==='saida'&&(m.motivo||'Consumo')==='Consumo'&&m.data>=de&&m.data<=ate).forEach(m=>{ const x=o[m.produtoId]||(o[m.produtoId]={q:0,v:0}); x.q+=Number(m.qtd); x.v+=C.custo[m.id]||0; });
+      const rows=Object.entries(o).map(([id,x])=>{ const pr=C.prods[id]?C.prods[id].p:{nome:'(removido)',unidade:''}; return [pr.nome,pr.unidade||'',String(r3(x.q)),fmtMZN(x.v)]; }).sort((a,b)=>a[0].localeCompare(b[0]));
+      if(rows.length) rows.push(['TOTAL','','',fmtMZN(Object.values(o).reduce((s,x)=>s+x.v,0))]);
+      return {cols:['Produto','Unidade','Quantidade consumida','Custo'],rows,sub:`${fmtDate(de)} a ${fmtDate(ate)}`}; }},
+  {id:'mapa_despesas',nome:'Mapa de Despesas por Classificação',grupo:'Financeiro',roles:['diretor','financeiro'],filtros:[FILTRO.de,FILTRO.ate],
+    gerar:p=>{ const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO(), m={}; let tot=0;
+      state.despesas.filter(d=>d.estado==='pago'&&d.data>=de&&d.data<=ate).forEach(d=>{ const c=d.classificacao||d.categoria||'Sem classificação'; const x=m[c]||(m[c]={n:0,v:0,iva:0}); x.n++; x.v+=Number(d.valor||0); x.iva+=Number(d.ivaDedutivel||0); tot+=Number(d.valor||0); });
+      const rows=Object.entries(m).sort((a,b)=>b[1].v-a[1].v).map(([c,x])=>[c,String(x.n),fmtMZN(x.v),fmtMZN(x.iva),tot>0?(x.v/tot*100).toFixed(1)+'%':'']);
+      if(rows.length) rows.push(['TOTAL',String(Object.values(m).reduce((s,x)=>s+x.n,0)),fmtMZN(tot),fmtMZN(Object.values(m).reduce((s,x)=>s+x.iva,0)),'']);
+      return {cols:['Classificação','Linhas','Total','IVA dedutível','% do total'],rows,sub:`${fmtDate(de)} a ${fmtDate(ate)}`}; }},
+  {id:'transp_rota',nome:'Transporte — Alunos por Rota e Situação de Pagamento',grupo:'Transporte escolar',roles:['diretor','financeiro','secretaria'],
+    filtros:[{k:'rota',l:'Rota',tipo:'sel',get opts(){ return [['','Todas as rotas'],...(state.rotasTransporte||[]).map(r=>[r.id,r.nome])]; }},FILTRO.mes,FILTRO.ano,{k:'est',l:'Mostrar',tipo:'sel',opts:[['todos','Todos'],['pendentes','Só pendentes']]}],
+    gerar:p=>{ const mes=p.mes===undefined||p.mes===''?new Date().getMonth():Number(p.mes), ano=Number(p.ano)||new Date().getFullYear(); const L=[];
+      (state.transporteInscricoes||[]).filter(i=>inscAtivaNoMes(i,ano,mes)&&(!p.rota||i.rotaId===p.rota)).forEach(i=>{ const pg=pagoMesInsc(i.id,ano,mes), v=Number(i.valor||0), f=r2(Math.max(0,v-pg)); if(p.est==='pendentes'&&f<=0.004) return;
+        L.push([alunoDe(i).nome,(alunoTurma(alunoDe(i))?turmaLabel(alunoTurma(alunoDe(i))):''),rotaDe(i).nome,fmtMZN(v),fmtMZN(pg),fmtMZN(f),f<=0.004?'Pago':pg>0?'Parcial':'Pendente']); });
+      L.sort((a,b)=>a[2].localeCompare(b[2])||a[0].localeCompare(b[0])); return {cols:['Aluno','Turma','Rota','Valor mensal','Pago','Em falta','Estado'],rows:L,sub:`${MESES[mes]}/${ano}`}; }},
+  {id:'transp_dev',nome:'Transporte — Alunos com Pagamentos Pendentes (dívida total)',grupo:'Transporte escolar',roles:['diretor','financeiro','secretaria'],filtros:[],
+    gerar:p=>{ const L=[]; (state.transporteInscricoes||[]).forEach(i=>{ const m=mesesDividaInsc(i); if(!m.length) return; const a=alunoDe(i);
+        L.push([a.nome,(alunoTurma(a)?turmaLabel(alunoTurma(a)):''),a.encarregadoNome||'',contactoAluno(a),rotaDe(i).nome,m.map(x=>(MESES[x.mes]||'').slice(0,3)+'/'+x.ano).join(', '),String(m.length),fmtMZN(dividaInsc(i))]); });
+      L.sort((a,b)=>a[0].localeCompare(b[0])); if(L.length) L.push(['TOTAL','','','','','',String(L.reduce((s,r)=>s+Number(r[6]),0)),fmtMZN((state.transporteInscricoes||[]).reduce((s,i)=>s+dividaInsc(i),0))]);
+      return {cols:['Aluno','Turma','Encarregado','Contacto','Rota','Meses em dívida','N.º meses','Valor em dívida'],rows:L,sub:'Posição a '+fmtDate(todayISO())}; }},
+  {id:'transp_receitas',nome:'Transporte — Receitas Recebidas por Rota',grupo:'Transporte escolar',roles:['diretor','financeiro'],filtros:[FILTRO.de,FILTRO.ate],
+    gerar:p=>{ const de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO(), o={}; (state.transportePagamentos||[]).filter(x=>x.estado!=='anulado'&&x.data>=de&&x.data<=ate).forEach(x=>{ const r=(state.rotasTransporte||[]).find(y=>y.id===x.rotaId); const k=r?r.nome:'(rota removida)'; const m=o[k]||(o[k]={n:0,v:0}); m.n++; m.v+=Number(x.valor||0); });
+      const rows=Object.entries(o).map(([k,m])=>[k,String(m.n),fmtMZN(m.v)]); if(rows.length) rows.push(['TOTAL',String(Object.values(o).reduce((s,m)=>s+m.n,0)),fmtMZN(Object.values(o).reduce((s,m)=>s+m.v,0))]);
+      return {cols:['Rota','Pagamentos','Valor recebido'],rows,sub:`${fmtDate(de)} a ${fmtDate(ate)}`}; }},
   {id:'trabalhadores',nome:'Lista de Trabalhadores',grupo:'Recursos Humanos',roles:['diretor','rh','financeiro'],
     filtros:[{k:'estado',l:'Mostrar',tipo:'sel',opts:[['ativo','Só activos'],['todos','Todos']]}],
     gerar:p=>{
@@ -4902,6 +4957,519 @@ function usarModeloOficial(){
 }
 
 /* =================================================================
+   33. ANIVERSÁRIOS DE ALUNOS
+   (usa a data de nascimento já registada na ficha — sem duplicar dados)
+================================================================== */
+const addDiasISO = (iso,n)=>{ const d=new Date(iso+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+const inicioSemanaISO = iso=>{ const d=new Date(iso+'T12:00:00Z'); return addDiasISO(iso,-((d.getUTCDay()+6)%7)); };
+const fimMesISO = iso=>{ const [y,m]=iso.split('-').map(Number); return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10); };
+function intervaloPeriodo(per,ref){
+  ref = ref||todayISO();
+  if(per==='semana'){ const i=inicioSemanaISO(ref); return [i,addDiasISO(i,6)]; }
+  if(per==='mes'){ return [ref.slice(0,8)+'01',fimMesISO(ref)]; }
+  return [ref,ref];
+}
+function proxAniv(dn){
+  if(!dn||String(dn).length<10) return null;
+  const h=new Date(); h.setHours(0,0,0,0);
+  const y0=Number(dn.slice(0,4)), m=Number(dn.slice(5,7))-1, d=Number(dn.slice(8,10));
+  const mk=y=>{ let dt=new Date(y,m,d); if(dt.getMonth()!==m) dt=new Date(y,m,28); return dt; };
+  let dt=mk(h.getFullYear()); if(dt<h) dt=mk(h.getFullYear()+1);
+  return {dias:Math.round((dt-h)/86400000),idade:dt.getFullYear()-y0,mm:m,dd:d};
+}
+function listaAniv(o){
+  o=o||{}; const q=(o.busca||'').toLowerCase(), L=[];
+  const push=(x)=>{ const a=proxAniv(x.dn); if(!a) return; if(q && !String(x.nome).toLowerCase().includes(q)) return; L.push({...x,...a}); };
+  if(o.quem!=='staff'){
+    state.alunos.filter(a=>a.estado!=='inativo'&&a.dataNascimento).forEach(a=>{
+      const t=alunoTurma(a); if(o.turma&&a.turmaId!==o.turma) return; if(o.nivel&&(!t||t.nivel!==o.nivel)) return;
+      push({id:a.id,tipo:'Aluno',nome:a.nome,dn:a.dataNascimento,turma:t?turmaLabel(t):'',nivel:t?t.nivel:'',enc:a.encarregadoNome||'',contacto:contactoAluno(a)});
+    });
+  }
+  if(o.quem==='staff'||o.quem==='todos'){
+    if(!o.turma&&!o.nivel) state.funcionarios.filter(f=>f.estado!=='inativo'&&f.dataNascimento).forEach(f=>push({id:f.id,tipo:'Trabalhador',nome:f.nome,dn:f.dataNascimento,turma:f.funcao||'',nivel:'',enc:'',contacto:f.contacto||''}));
+  }
+  return L;
+}
+const quandoAniv = d=> d===0?'🎂 Hoje':d===1?'Amanhã':'em '+d+' dias';
+function setAniv(k,v){ navigate('aniversarios',{...state.viewParams,[k]:v}); }
+function renderAniversarios(){
+  const p=state.viewParams, tab=p.tab||'proximos', quem=p.quem||'alunos', turma=p.turma||'', nivel=p.nivel||'', busca=(p.busca||'').trim();
+  const mesSel=(p.mes===undefined||p.mes==='')? new Date().getMonth() : (p.mes==='todos'?'todos':Number(p.mes));
+  const base=listaAniv({quem,turma,nivel,busca});
+  const hoje=base.filter(x=>x.dias===0), em7=base.filter(x=>x.dias>0&&x.dias<=7).length, mesAtual=new Date().getMonth();
+  const doMes=base.filter(x=>x.mm===mesAtual).length;
+  const semData=state.alunos.filter(a=>a.estado!=='inativo'&&!a.dataNascimento).length;
+  const ord=(a,b)=>a.mm-b.mm||a.dd-b.dd||a.nome.localeCompare(b.nome);
+  let lista = tab==='proximos'? base.filter(x=>x.dias<=30).sort((a,b)=>a.dias-b.dias||a.nome.localeCompare(b.nome))
+    : tab==='mes'? base.filter(x=>mesSel==='todos'||x.mm===mesSel).sort(ord) : base.slice().sort(ord);
+  const rows=lista.map(x=>`<tr style="${x.dias===0?'background:#fff8e1;':''}"><td><b>${pad2(x.dd)}/${pad2(x.mm+1)}</b></td><td><b>${esc(x.nome)}</b></td><td>${x.tipo}</td><td>${x.idade} anos</td>
+    <td>${esc(x.turma)}</td><td>${esc(x.nivel)}</td><td>${esc(x.enc)}</td><td>${esc(x.contacto)}</td><td>${quandoAniv(x.dias)}</td></tr>`).join('');
+  docInfoAtual={titulo:'ANIVERSÁRIOS — '+(quem==='alunos'?'ALUNOS':quem==='staff'?'TRABALHADORES':'ALUNOS E TRABALHADORES'),sub:(tab==='proximos'?'Próximos 30 dias':tab==='mes'?(mesSel==='todos'?'Todos os meses':MESES[mesSel]):'Todos')+' · Emitido em '+fmtDate(todayISO())};
+  const sel=(k,val,opts,ph)=>`<select onchange="setAniv('${k}',this.value)" style="width:auto;"><option value="">${ph}</option>${opts.map(([v,l])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  const turmasOrd=state.turmas.slice().sort((a,b)=>getNiveis().indexOf(a.nivel)-getNiveis().indexOf(b.nivel));
+  const tabs=[['proximos','Próximos 30 dias'],['mes','Por mês'],['todos','Todos']];
+  return `<div class="tabs">${tabs.map(([id,l])=>`<div class="tab ${tab===id?'active':''}" onclick="setAniv('tab','${id}')">${l}</div>`).join('')}</div>
+  ${hoje.length?`<div style="margin-bottom:14px;padding:12px 16px;background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;font-size:15px;">🎉 <b>Hoje fazem anos:</b> ${hoje.map(x=>`${esc(x.nome)} (${x.idade} anos${x.turma?' · '+esc(x.turma):''})`).join(' · ')}</div>`:''}
+  <div class="grid-cols cols-4" style="margin-bottom:14px;">
+    <div class="kpi"><div class="lbl">🎂 Fazem anos hoje</div><div class="val">${hoje.length}</div></div>
+    <div class="kpi"><div class="lbl">Próximos 7 dias</div><div class="val">${em7}</div></div>
+    <div class="kpi"><div class="lbl">Aniversários em ${MESES[mesAtual]}</div><div class="val">${doMes}</div></div>
+    <div class="kpi"><div class="lbl">Alunos sem data de nascimento</div><div class="val" style="${semData?'color:var(--danger)':''}">${semData}</div><div class="sub">preencher na ficha do aluno</div></div>
+  </div>
+  <div class="card"><div class="card-head"><h3>Aniversários (${lista.length})</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      ${sel('quem',quem,[['alunos','Alunos'],['staff','Trabalhadores'],['todos','Alunos e trabalhadores']],'').replace('<option value=""></option>','')}
+      ${sel('turma',turma,turmasOrd.map(t=>[t.id,turmaLabel(t)]),'Todas as turmas')}
+      ${sel('nivel',nivel,getNiveis().map(n=>[n,n]),'Todos os níveis')}
+      ${tab==='mes'?`<select onchange="setAniv('mes',this.value)" style="width:auto;"><option value="todos" ${mesSel==='todos'?'selected':''}>Todos os meses</option>${MESES.map((m,i)=>`<option value="${i}" ${mesSel===i?'selected':''}>${m}</option>`).join('')}</select>`:''}
+      <input type="search" placeholder="Pesquisar nome…" value="${esc(busca)}" onchange="setAniv('busca',this.value)" style="width:170px;">
+    </div></div>
+    ${tableShell(['Dia/Mês','Nome','Tipo','Idade a completar','Turma / Função','Nível','Encarregado','Contacto','Quando'],rows,{emptyMsg:'Sem aniversários para os filtros escolhidos.'})}</div>`;
+}
+// Alertas ao entrar: aniversários de hoje e stock abaixo do mínimo (uma vez por sessão)
+let _alertaFeito=false;
+function alertasAoEntrar(){
+  if(_alertaFeito||!state.role||!state.alunos.length) return; _alertaFeito=true;
+  setTimeout(()=>{ try{
+    if(['diretor','secretaria','pedagogico'].includes(state.role)){
+      const h=listaAniv({quem:'todos'}).filter(x=>x.dias===0);
+      if(h.length) toast('🎂 Hoje fazem anos: '+h.slice(0,4).map(x=>x.nome).join(', ')+(h.length>4?' e mais '+(h.length-4):''),'ok');
+    }
+    if(['diretor','financeiro','secretaria'].includes(state.role)){
+      const C=stockCalc(); const n=state.stockProdutos.filter(p=>Number(p.stockMinimo||0)>0&&C.prods[p.id]&&C.prods[p.id].qtd<Number(p.stockMinimo)).length;
+      if(n) toast('⚠️ '+n+' produto(s) com stock abaixo do mínimo.','err');
+    }
+  }catch(e){ console.error(e); } },2500);
+}
+
+/* =================================================================
+   34. ALIMENTAÇÃO, STOCK E MAPAS DE DESPESAS
+   Stock = soma dos movimentos (entradas − saídas): actualiza sozinho.
+   Custo das saídas pelo custo médio ponderado.
+================================================================== */
+const CAT_STOCK=['Alimentar','Higiene e limpeza','Escritório','Outro'];
+const UNID_STOCK=['kg','litro','unidade','saco','caixa','pacote','lata','garrafa'];
+const PRODUTOS_SUGERIDOS=[['Arroz','kg'],['Farinha de milho','kg'],['Feijão','kg'],['Óleo alimentar','litro'],['Açúcar','kg'],['Sal','kg'],['Carne','kg'],['Peixe','kg'],['Ovos','unidade'],['Leite','litro'],['Massa','kg'],['Batata','kg'],['Tomate e cebola','kg']];
+const MOTIVOS_SAIDA=['Consumo','Perda / estrago','Ajuste de inventário','Outro'];
+const r3=x=>Math.round((Number(x||0)+Number.EPSILON)*1000)/1000;
+function stockCalc(ate){
+  const prods={}; (state.stockProdutos||[]).forEach(p=>prods[p.id]={p,qtd:0,valor:0,ultPreco:0});
+  const movs=(state.stockMov||[]).filter(m=>!ate||m.data<=ate).slice().sort((a,b)=>(a.data||'').localeCompare(b.data||'')||(a.criadoEm||'').localeCompare(b.criadoEm||''));
+  const custo={};
+  movs.forEach(m=>{ const o=prods[m.produtoId]; if(!o) return; const q=Number(m.qtd||0);
+    if(m.tipo==='entrada'){ const v=r2(q*Number(m.precoUnit||0)); o.qtd+=q; o.valor+=v; if(Number(m.precoUnit)) o.ultPreco=Number(m.precoUnit); custo[m.id]=v; }
+    else{ const unit=o.qtd>0? o.valor/o.qtd : o.ultPreco; const v=r2(q*unit); o.qtd-=q; o.valor-=v; custo[m.id]=v; }
+  });
+  Object.values(prods).forEach(o=>{ o.qtd=r3(o.qtd); o.valor=r2(Math.max(0,o.valor)); o.custoMedio=o.qtd>0? o.valor/o.qtd : o.ultPreco; });
+  return {prods,custo,movs};
+}
+function pessoasRefeicao(){
+  const al=state.alunos.filter(a=>a.estado!=='inativo'); const integral=al.filter(a=>(a.turno||'integral')!=='meio').length;
+  const staff=state.funcionarios.filter(f=>f.estado!=='inativo').length;
+  return {integral,meio:al.length-integral,staff,total:integral+staff};
+}
+function necessidadeDia(p,pes){ return r3(Number(p.qtdPorPessoa||0)*pes.total); }
+function estadoStock(p,o,pes){
+  const min=Number(p.stockMinimo||0), nec=necessidadeDia(p,pes);
+  if(o.qtd<=0) return ['badge-danger','Esgotado'];
+  if(min>0&&o.qtd<min) return ['badge-danger','Abaixo do mínimo'];
+  if((min>0&&o.qtd<=min*1.25)||(nec>0&&o.qtd/nec<=3)) return ['badge-warn','A esgotar'];
+  return ['badge-ok','Normal'];
+}
+function setAlim(k,v){ navigate('alimentacao',{...state.viewParams,[k]:v}); }
+function renderAlimentacao(){
+  const tab=state.viewParams.tab||'stock', gestor=canEditModule('diretor','financeiro');
+  const tabs=[['stock','Stock actual'],['movimentos','Entradas e saídas'],['consumo','Consumo diário'],['plano','Necessidades diárias'],['relatorios','Consumo por período']];
+  const corpo={stock:alimStock,movimentos:alimMovimentos,consumo:alimConsumo,plano:alimPlano,relatorios:alimRelatorios}[tab]||alimStock;
+  return `<div class="tabs">${tabs.map(([id,l])=>`<div class="tab ${tab===id?'active':''}" onclick="navigate('alimentacao',{tab:'${id}'})">${l}</div>`).join('')}</div>${corpo(gestor)}`;
+}
+function alimStock(gestor){
+  const C=stockCalc(), pes=pessoasRefeicao(), p=state.viewParams, fcat=p.cat||'';
+  docInfoAtual={titulo:'STOCK ACTUAL',sub:'Posição a '+fmtDate(todayISO())};
+  const lista=state.stockProdutos.filter(x=>!fcat||x.categoria===fcat).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const est=x=>estadoStock(x,C.prods[x.id],pes);
+  const baixos=state.stockProdutos.filter(x=>{ const e=est(x)[1]; return e==='Esgotado'||e==='Abaixo do mínimo'; });
+  const esgot=state.stockProdutos.filter(x=>est(x)[1]==='A esgotar');
+  const valorTot=Object.values(C.prods).reduce((s,o)=>s+o.valor,0);
+  const rows=lista.map(x=>{ const o=C.prods[x.id], e=est(x), nec=necessidadeDia(x,pes);
+    return `<tr><td><b>${esc(x.nome)}</b></td><td>${esc(x.categoria||'')}</td><td>${esc(x.unidade||'')}</td><td><b>${o.qtd}</b></td><td>${Number(x.stockMinimo||0)||'—'}</td>
+      <td>${o.custoMedio?fmtMZN(o.custoMedio):'—'}</td><td>${fmtMZN(o.valor)}</td><td>${nec>0&&o.qtd>0?(Math.floor(o.qtd/nec*10)/10)+' dias':'—'}</td><td><span class="badge ${e[0]}">${e[1]}</span></td>
+      <td class="row-actions" style="white-space:nowrap;"><button class="btn btn-ok btn-sm" onclick="movimentoStock('entrada','${x.id}')">+ Entrada</button>
+        <button class="btn btn-outline btn-sm" onclick="movimentoStock('saida','${x.id}')">− Saída</button>
+        <button class="btn btn-outline btn-sm" onclick="navigate('alimentacao',{tab:'movimentos',prod:'${x.id}'})">Histórico</button>
+        ${gestor?`<button class="btn btn-outline btn-sm" onclick="editProdutoStock('${x.id}')">Editar</button>`:''}</td></tr>`; }).join('');
+  return `<div class="grid-cols cols-4" style="margin-bottom:14px;">
+    <div class="kpi"><div class="lbl">Produtos em stock</div><div class="val">${state.stockProdutos.length}</div></div>
+    <div class="kpi"><div class="lbl">Abaixo do mínimo / esgotados</div><div class="val" style="${baixos.length?'color:var(--danger)':''}">${baixos.length}</div></div>
+    <div class="kpi"><div class="lbl">A esgotar</div><div class="val" style="${esgot.length?'color:#b7791f':''}">${esgot.length}</div><div class="sub">perto do mínimo ou ≤ 3 dias</div></div>
+    <div class="kpi"><div class="lbl">Valor em stock</div><div class="val">${fmtMZN(valorTot)}</div></div></div>
+  ${baixos.length?`<div style="margin-bottom:12px;padding:10px 14px;background:#fdecea;border:1px solid #f1a9a0;border-radius:8px;">⚠️ <b>Repor:</b> ${baixos.map(x=>esc(x.nome)).join(', ')}</div>`:''}
+  <div class="card"><div class="card-head"><h3>Stock (${lista.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <select onchange="setAlim('cat',this.value)" style="width:auto;"><option value="">Todas as categorias</option>${CAT_STOCK.map(c=>`<option ${fcat===c?'selected':''}>${c}</option>`).join('')}</select>
+    ${gestor?`<button class="btn btn-primary btn-sm" onclick="editProdutoStock()">+ Novo produto</button>`:''}
+    ${gestor&&!state.stockProdutos.length?`<button class="btn btn-outline btn-sm" onclick="produtosSugeridos()">Adicionar produtos de alimentação habituais</button>`:''}
+    ${baixos.length?`<button class="btn btn-outline btn-sm" onclick="reporStockRequisicao()">Criar requisição de reposição</button>`:''}</div></div>
+    <p class="faint" style="margin-bottom:8px;">O stock actualiza-se sozinho a cada entrada ou saída. O custo das saídas usa o custo médio das entradas.</p>
+    ${tableShell(['Produto','Categoria','Unidade','Stock actual','Mínimo','Custo médio','Valor em stock','Cobertura','Estado','Acções'],rows,{emptyMsg:'Ainda não há produtos. '+(gestor?'Crie o primeiro produto.':'Peça ao Financeiro ou Director para criar os produtos.')})}</div>`;
+}
+function editProdutoStock(id){
+  if(!canEditModule('diretor','financeiro')){ toast('Sem permissão.','err'); return; }
+  const x=id? state.stockProdutos.find(p=>p.id===id):null;
+  openFormModal({title:id?'Editar produto':'Novo produto',
+    fields:[{key:'nome',label:'Nome do produto',required:true},
+      {key:'categoria',label:'Categoria',type:'select',options:CAT_STOCK,half:true},{key:'unidade',label:'Unidade de medida',type:'select',options:UNID_STOCK,half:true},
+      {key:'stockMinimo',label:'Stock mínimo (alerta)',type:'number',step:'0.01',half:true},
+      {key:'qtdPorPessoa',label:'Quantidade por pessoa e por dia',type:'number',step:'0.001',half:true,help:'Ex.: arroz 0,1 kg por pessoa. Serve para calcular as necessidades diárias (alunos + trabalhadores). Deixe vazio se não entra no plano.'},
+      {key:'observacoes',label:'Observações'}],
+    initial:x?{nome:x.nome,categoria:x.categoria||'Alimentar',unidade:x.unidade||'kg',stockMinimo:x.stockMinimo||0,qtdPorPessoa:x.qtdPorPessoa||'',observacoes:x.observacoes||''}:{categoria:'Alimentar',unidade:'kg',stockMinimo:0},
+    onSubmit:async d=>{
+      const nome=d.nome.trim(); if(state.stockProdutos.some(p=>p.id!==id&&p.nome.trim().toLowerCase()===nome.toLowerCase())) throw new Error('Já existe um produto com esse nome.');
+      const doc={nome,categoria:d.categoria,unidade:d.unidade,stockMinimo:Number(d.stockMinimo||0),qtdPorPessoa:Number(d.qtdPorPessoa||0),observacoes:d.observacoes||''};
+      if(id) await db.collection('stockProdutos').doc(id).update(doc); else await db.collection('stockProdutos').add({...doc,criadoEm:new Date().toISOString()});
+      toast('Produto guardado.','ok'); }});
+}
+async function produtosSugeridos(){
+  const ja=new Set(state.stockProdutos.map(p=>p.nome.toLowerCase())); const b=db.batch(); let n=0;
+  PRODUTOS_SUGERIDOS.forEach(([nome,un])=>{ if(ja.has(nome.toLowerCase())) return; b.set(db.collection('stockProdutos').doc(),{nome,categoria:'Alimentar',unidade:un,stockMinimo:0,qtdPorPessoa:0,observacoes:'',criadoEm:new Date().toISOString()}); n++; });
+  if(!n){ toast('Os produtos habituais já existem.','ok'); return; } await b.commit(); toast(n+' produtos adicionados. Defina o stock mínimo e a quantidade por pessoa em "Editar".','ok');
+}
+function movimentoStock(tipo,prodId){
+  if(!state.stockProdutos.length){ toast('Crie primeiro os produtos.','err'); return; }
+  const ent=tipo==='entrada';
+  openFormModal({title:ent?'Entrada de stock (compra / reposição)':'Saída de stock',
+    fields:[{key:'produtoId',label:'Produto',type:'select',required:true,options:[['','— Seleccionar —'],...state.stockProdutos.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(p=>[p.id,`${p.nome} (${p.unidade||''})`])]},
+      {key:'data',label:'Data',type:'date',required:true,half:true},{key:'qtd',label:'Quantidade',type:'number',step:'0.001',required:true,half:true},
+      ...(ent?[{key:'precoUnit',label:'Preço unitário (MT)',type:'number',step:'0.01',required:true,half:true},{key:'fornecedor',label:'Fornecedor',half:true},
+        {key:'documento',label:'Documento / n.º da requisição',half:true,help:'A despesa regista-se pela requisição de compra; aqui só entra o stock.'}]
+        :[{key:'motivo',label:'Motivo',type:'select',options:MOTIVOS_SAIDA,half:true},{key:'destino',label:'Destino / observações',half:true}])],
+    initial:{produtoId:prodId||'',data:todayISO(),motivo:'Consumo'},submitLabel:'Registar',
+    onSubmit:async d=>{
+      const q=Number(d.qtd||0); if(!(q>0)) throw new Error('A quantidade tem de ser maior que zero.');
+      const o=stockCalc().prods[d.produtoId]; if(!o) throw new Error('Produto inválido.');
+      if(!ent && q>o.qtd+1e-9) throw new Error(`Stock insuficiente: há ${o.qtd} ${o.p.unidade||''}.`);
+      const doc={produtoId:d.produtoId,tipo,data:d.data,qtd:q,utilizador:state.nomeUtilizador||'',criadoEm:new Date().toISOString()};
+      if(ent) Object.assign(doc,{precoUnit:Number(d.precoUnit||0),fornecedor:d.fornecedor||'',documento:d.documento||''}); else Object.assign(doc,{motivo:d.motivo||'Consumo',destino:d.destino||''});
+      await db.collection('stockMov').add(doc); toast(ent?'Entrada registada.':'Saída registada.','ok'); }});
+}
+function removerMovStock(id){ confirmAction('Remover este movimento de stock? O stock será recalculado.',async()=>{ await db.collection('stockMov').doc(id).delete(); toast('Movimento removido.','ok'); }); }
+function alimMovimentos(gestor){
+  const p=state.viewParams, C=stockCalc(), fp=p.prod||'', ft=p.tipo||'', de=p.de||'', ate=p.ate||'';
+  docInfoAtual={titulo:'MOVIMENTOS DE STOCK',sub:[fp&&(state.stockProdutos.find(x=>x.id===fp)||{}).nome,de&&'de '+fmtDate(de),ate&&'até '+fmtDate(ate)].filter(Boolean).join(' · ')+' Emitido em '+fmtDate(todayISO())};
+  const l=C.movs.filter(m=>(!fp||m.produtoId===fp)&&(!ft||m.tipo===ft)&&(!de||m.data>=de)&&(!ate||m.data<=ate)).slice().reverse();
+  const rows=l.map(m=>{ const pr=C.prods[m.produtoId]; const nome=pr?pr.p.nome:'(removido)'; const ent=m.tipo==='entrada';
+    return `<tr><td>${fmtDate(m.data)}</td><td><b>${esc(nome)}</b></td><td><span class="badge ${ent?'badge-ok':'badge-warn'}">${ent?'Entrada':'Saída'}</span></td><td>${m.qtd} ${esc(pr?pr.p.unidade:'')}</td>
+      <td>${ent&&m.precoUnit?fmtMZN(m.precoUnit):''}</td><td>${fmtMZN(C.custo[m.id]||0)}</td><td>${esc(ent?(m.fornecedor||''):(m.motivo||''))}</td><td>${esc(ent?(m.documento||''):(m.destino||''))}</td><td>${esc(m.utilizador||'')}</td>
+      <td class="row-actions">${gestor?`<button class="btn btn-danger btn-sm" onclick="removerMovStock('${m.id}')">Remover</button>`:''}</td></tr>`; }).join('');
+  const ch=(k,v,t)=>`onchange="setAlim('${k}',this.value)"`;
+  return `<div class="card"><div class="card-head"><h3>Histórico de entradas e saídas (${l.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <select ${ch('prod')} style="width:auto;"><option value="">Todos os produtos</option>${state.stockProdutos.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(x=>`<option value="${x.id}" ${fp===x.id?'selected':''}>${esc(x.nome)}</option>`).join('')}</select>
+    <select ${ch('tipo')} style="width:auto;"><option value="">Entradas e saídas</option><option value="entrada" ${ft==='entrada'?'selected':''}>Só entradas</option><option value="saida" ${ft==='saida'?'selected':''}>Só saídas</option></select>
+    <input type="date" value="${esc(de)}" ${ch('de')} title="De"><input type="date" value="${esc(ate)}" ${ch('ate')} title="Até">
+    <button class="btn btn-ok btn-sm" onclick="movimentoStock('entrada','${fp}')">+ Entrada</button><button class="btn btn-outline btn-sm" onclick="movimentoStock('saida','${fp}')">− Saída</button></div></div>
+    ${tableShell(['Data','Produto','Tipo','Quantidade','Preço unit.','Valor','Fornecedor / Motivo','Documento / Destino','Utilizador','Acções'],rows,{emptyMsg:'Sem movimentos.'})}</div>`;
+}
+function alimConsumo(){
+  const p=state.viewParams, dia=p.data||todayISO(), C=stockCalc(), pes=pessoasRefeicao();
+  docInfoAtual={titulo:'CONSUMO DE ALIMENTOS',sub:'Dia '+fmtDate(dia)};
+  const consumo=C.movs.filter(m=>m.tipo==='saida'&&m.data===dia&&(m.motivo||'Consumo')==='Consumo');
+  const custoDia=consumo.reduce((s,m)=>s+(C.custo[m.id]||0),0);
+  const rows=consumo.map(m=>{ const pr=C.prods[m.produtoId]; return `<tr><td><b>${esc(pr?pr.p.nome:'')}</b></td><td>${m.qtd} ${esc(pr?pr.p.unidade:'')}</td><td>${fmtMZN(C.custo[m.id]||0)}</td><td>${m.pessoas||''}</td><td>${esc(m.utilizador||'')}</td></tr>`; }).join('');
+  const dias=[]; for(let i=6;i>=0;i--){ const d=addDiasISO(todayISO(),-i); const ms=C.movs.filter(m=>m.tipo==='saida'&&m.data===d&&(m.motivo||'Consumo')==='Consumo'); dias.push([d,ms.length,ms.reduce((s,m)=>s+(C.custo[m.id]||0),0)]); }
+  return `<div class="grid-cols cols-4" style="margin-bottom:14px;">
+    <div class="kpi"><div class="lbl">Custo da alimentação (${fmtDate(dia)})</div><div class="val">${fmtMZN(custoDia)}</div></div>
+    <div class="kpi"><div class="lbl">Pessoas a servir (previsão)</div><div class="val">${pes.total}</div><div class="sub">${pes.integral} alunos tempo inteiro + ${pes.staff} trabalhadores</div></div>
+    <div class="kpi"><div class="lbl">Alunos de meio-turno</div><div class="val">${pes.meio}</div><div class="sub">sem almoço</div></div>
+    <div class="kpi"><div class="lbl">Custo por pessoa</div><div class="val">${consumo.length&&pes.total?fmtMZN(custoDia/pes.total):'—'}</div></div></div>
+  <div class="card"><div class="card-head"><h3>Consumo do dia</h3><div style="display:flex;gap:8px;"><input type="date" value="${esc(dia)}" onchange="setAlim('data',this.value)">
+    <button class="btn btn-primary btn-sm" onclick="registarConsumoDia('${dia}')">Registar consumo do dia</button></div></div>
+    ${tableShell(['Produto','Quantidade consumida','Custo','Pessoas servidas','Registado por'],rows,{emptyMsg:'Sem consumo registado neste dia.'})}</div>
+  <div class="card" style="margin-top:14px;"><div class="card-head"><h3>Últimos 7 dias</h3></div>
+    ${tableShell(['Data','Linhas de consumo','Custo da alimentação'],dias.map(([d,n,c])=>`<tr><td>${fmtDate(d)}</td><td>${n}</td><td>${fmtMZN(c)}</td></tr>`).join(''))}</div>`;
+}
+function consRecalc(){
+  const al=Number(document.getElementById('cs-al').value||0), st=Number(document.getElementById('cs-st').value||0);
+  document.querySelectorAll('#cs-itens tr').forEach(tr=>{ const q=Number(tr.dataset.qpp||0); tr.querySelector('.cs-q').value=r3(q*(al+st)); });
+}
+function registarConsumoDia(dia){
+  const C=stockCalc(), pes=pessoasRefeicao();
+  const plano=state.stockProdutos.filter(p=>Number(p.qtdPorPessoa||0)>0).sort((a,b)=>a.nome.localeCompare(b.nome));
+  if(!plano.length){ toast('Defina a "quantidade por pessoa e por dia" nos produtos (Editar) para calcular o consumo do dia.','err'); return; }
+  const ja=C.movs.filter(m=>m.tipo==='saida'&&m.data===dia&&(m.motivo||'Consumo')==='Consumo').length;
+  openModal(`<div class="modal-head"><h3>Registar consumo do dia ${fmtDate(dia)}</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+  <div class="modal-body">${ja?`<div style="margin-bottom:10px;padding:8px 12px;background:#fff7e0;border:1px solid #f0c36d;border-radius:6px;font-size:13px;">Já existem ${ja} linha(s) de consumo neste dia. Ao registar, soma-se ao que já existe.</div>`:''}
+    <div class="field-row"><div class="field"><label>Alunos servidos</label><input id="cs-al" type="number" min="0" value="${pes.integral}" oninput="consRecalc()"></div>
+      <div class="field"><label>Trabalhadores servidos</label><input id="cs-st" type="number" min="0" value="${pes.staff}" oninput="consRecalc()"></div></div>
+    <div class="table-wrap"><table style="min-width:0;"><thead><tr><th>Produto</th><th>Stock</th><th>Quantidade a baixar</th></tr></thead><tbody id="cs-itens">${plano.map(p=>`<tr data-id="${p.id}" data-qpp="${p.qtdPorPessoa}"><td>${esc(p.nome)}</td><td>${C.prods[p.id].qtd} ${esc(p.unidade||'')}</td><td><input class="cs-q" type="number" min="0" step="0.001" value="${r3(p.qtdPorPessoa*pes.total)}" style="width:110px;"> ${esc(p.unidade||'')}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="modal-foot"><button class="btn btn-outline" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" id="cs-save" onclick="guardarConsumoDia('${dia}')">Registar consumo</button></div>`,{wide:true});
+}
+async function guardarConsumoDia(dia){
+  const C=stockCalc(); const pessoas=Number(document.getElementById('cs-al').value||0)+Number(document.getElementById('cs-st').value||0);
+  const linhas=[...document.querySelectorAll('#cs-itens tr')].map(tr=>({id:tr.dataset.id,q:Number(tr.querySelector('.cs-q').value||0)})).filter(l=>l.q>0);
+  if(!linhas.length){ toast('Nada a registar.','err'); return; }
+  for(const l of linhas){ const o=C.prods[l.id]; if(l.q>o.qtd+1e-9){ toast(`Stock insuficiente de ${o.p.nome}: há ${o.qtd} ${o.p.unidade||''}.`,'err'); return; } }
+  const btn=document.getElementById('cs-save'); btn.disabled=true;
+  try{ const b=db.batch(), agora=new Date().toISOString();
+    linhas.forEach(l=>b.set(db.collection('stockMov').doc(),{produtoId:l.id,tipo:'saida',data:dia,qtd:l.q,motivo:'Consumo',destino:'Cozinha',pessoas,utilizador:state.nomeUtilizador||'',criadoEm:agora}));
+    await b.commit(); closeModal(); toast('Consumo do dia registado e stock actualizado.','ok');
+  }catch(e){ toast('Erro: '+e.message,'err'); btn.disabled=false; }
+}
+function alimPlano(gestor){
+  const C=stockCalc(), pes=pessoasRefeicao(); docInfoAtual={titulo:'NECESSIDADES DIÁRIAS DE ALIMENTAÇÃO',sub:`${pes.integral} alunos (tempo inteiro) + ${pes.staff} trabalhadores = ${pes.total} pessoas`};
+  const l=state.stockProdutos.filter(p=>Number(p.qtdPorPessoa||0)>0).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const rows=l.map(p=>{ const o=C.prods[p.id], nec=necessidadeDia(p,pes), e=estadoStock(p,o,pes);
+    return `<tr><td><b>${esc(p.nome)}</b></td><td>${esc(p.unidade||'')}</td><td>${p.qtdPorPessoa}</td><td><b>${nec}</b></td><td>${r3(nec*5)}</td><td>${o.qtd}</td><td>${nec>0&&o.qtd>0?(Math.floor(o.qtd/nec*10)/10)+' dias':'0 dias'}</td><td><span class="badge ${e[0]}">${e[1]}</span></td>
+      <td class="row-actions">${gestor?`<button class="btn btn-outline btn-sm" onclick="editProdutoStock('${p.id}')">Editar</button>`:''}</td></tr>`; }).join('');
+  const custo=l.reduce((s,p)=>s+necessidadeDia(p,pes)*(C.prods[p.id].custoMedio||C.prods[p.id].ultPreco||0),0);
+  return `<div class="grid-cols cols-4" style="margin-bottom:14px;"><div class="kpi"><div class="lbl">Alunos (tempo inteiro)</div><div class="val">${pes.integral}</div><div class="sub">meio-turno não almoça: ${pes.meio}</div></div>
+    <div class="kpi"><div class="lbl">Trabalhadores</div><div class="val">${pes.staff}</div></div><div class="kpi"><div class="lbl">Pessoas por dia</div><div class="val">${pes.total}</div></div>
+    <div class="kpi"><div class="lbl">Custo diário previsto</div><div class="val">${fmtMZN(custo)}</div><div class="sub">ao custo médio actual</div></div></div>
+  <div class="card"><div class="card-head"><h3>Necessidades diárias por produto</h3></div>
+    <p class="faint" style="margin-bottom:8px;">Calculadas a partir do número de alunos activos (tempo inteiro) e de trabalhadores activos, vindos das fichas. A quantidade por pessoa define-se em cada produto (Editar).</p>
+    ${tableShell(['Produto','Unidade','Qtd. por pessoa/dia','Necessidade diária','Semana (5 dias)','Stock actual','Cobertura','Estado','Acções'],rows,{emptyMsg:'Defina a "quantidade por pessoa e por dia" nos produtos para ver as necessidades.'})}</div>`;
+}
+function alimRelatorios(){
+  const p=state.viewParams, per=p.per||'dia', ref=p.ref||todayISO(), [de,ate]=intervaloPeriodo(per,ref), C=stockCalc();
+  docInfoAtual={titulo:'CONSUMO DE ALIMENTOS — '+(per==='dia'?'DIÁRIO':per==='semana'?'SEMANAL':'MENSAL'),sub:`${fmtDate(de)} a ${fmtDate(ate)} · Emitido em ${fmtDate(todayISO())}`};
+  const sai=C.movs.filter(m=>m.tipo==='saida'&&m.data>=de&&m.data<=ate&&(m.motivo||'Consumo')==='Consumo'), ent=C.movs.filter(m=>m.tipo==='entrada'&&m.data>=de&&m.data<=ate);
+  const agr=(l,val)=>{ const o={}; l.forEach(m=>{ const x=o[m.produtoId]||(o[m.produtoId]={q:0,v:0}); x.q+=Number(m.qtd); x.v+=val(m); }); return o; };
+  const ag=agr(sai,m=>C.custo[m.id]||0), ae=agr(ent,m=>C.custo[m.id]||0);
+  const nomeP=id=>C.prods[id]?C.prods[id].p:{nome:'(removido)',unidade:''};
+  const rows=Object.entries(ag).sort((a,b)=>nomeP(a[0]).nome.localeCompare(nomeP(b[0]).nome)).map(([id,x])=>`<tr><td><b>${esc(nomeP(id).nome)}</b></td><td>${esc(nomeP(id).unidade||'')}</td><td>${r3(x.q)}</td><td>${fmtMZN(x.v)}</td></tr>`);
+  const total=Object.values(ag).reduce((s,x)=>s+x.v,0); if(rows.length) rows.push(`<tr><td><b>TOTAL</b></td><td></td><td></td><td><b>${fmtMZN(total)}</b></td></tr>`);
+  const porDia={}; sai.forEach(m=>{ porDia[m.data]=(porDia[m.data]||0)+(C.custo[m.id]||0); });
+  const rowsDia=Object.keys(porDia).sort().map(d=>`<tr><td>${fmtDate(d)}</td><td>${fmtMZN(porDia[d])}</td></tr>`);
+  const rowsEnt=Object.entries(ae).sort((a,b)=>nomeP(a[0]).nome.localeCompare(nomeP(b[0]).nome)).map(([id,x])=>`<tr><td><b>${esc(nomeP(id).nome)}</b></td><td>${esc(nomeP(id).unidade||'')}</td><td>${r3(x.q)}</td><td>${fmtMZN(x.v)}</td></tr>`);
+  return `<div class="card" style="margin-bottom:14px;"><div class="card-head"><h3>Consumo por período</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <select onchange="setAlim('per',this.value)" style="width:auto;"><option value="dia" ${per==='dia'?'selected':''}>Diário</option><option value="semana" ${per==='semana'?'selected':''}>Semanal</option><option value="mes" ${per==='mes'?'selected':''}>Mensal</option></select>
+    <input type="date" value="${esc(ref)}" onchange="setAlim('ref',this.value)"></div></div>
+    <p class="faint">Período: <b>${fmtDate(de)}</b> a <b>${fmtDate(ate)}</b> · Custo da alimentação: <b>${fmtMZN(total)}</b></p></div>
+  <div class="card"><div class="card-head"><h3>Consumo por produto</h3></div>${tableShell(['Produto','Unidade','Quantidade consumida','Custo'],rows.join(''),{emptyMsg:'Sem consumo neste período.'})}</div>
+  ${per!=='dia'?`<div class="card" style="margin-top:14px;"><div class="card-head"><h3>Custo por dia</h3></div>${tableShell(['Data','Custo da alimentação'],rowsDia.join(''),{emptyMsg:'Sem consumo neste período.'})}</div>`:''}
+  <div class="card" style="margin-top:14px;"><div class="card-head"><h3>Compras (entradas) no período</h3></div>${tableShell(['Produto','Unidade','Quantidade','Valor'],rowsEnt.join(''),{emptyMsg:'Sem entradas neste período.'})}</div>`;
+}
+function reporStockRequisicao(){
+  const C=stockCalc(), itens=[];
+  state.stockProdutos.forEach(p=>{ const o=C.prods[p.id], min=Number(p.stockMinimo||0); if(min>0 && o.qtd<min){
+    itens.push({produto:p.nome,classificacao:p.categoria==='Alimentar'?'Gastos com cozinha':p.categoria==='Higiene e limpeza'?'Material de higiene e limpeza':'Despesas administrativas',
+      unidade:p.unidade==='kg'?'Quilogramas':p.unidade==='litro'?'Litros':'Unidade',descricao:p.nome+' — reposição de stock',qtd:Math.ceil((min*2-o.qtd)*100)/100,preco:Number(o.ultPreco||0)}); } });
+  if(!itens.length){ toast('Nenhum produto abaixo do mínimo.','ok'); return; }
+  editRequisicao(undefined,{departamento:'Cozinha',observacoes:'Reposição de stock (produtos abaixo do mínimo)',itens});
+}
+
+/* ---- Despesas: totais por período e mapa por classificação ---- */
+function setDesp(k,v){ navigate('financeiro',{...state.viewParams,tab:'despesas',[k]:v}); }
+function totaisDespesas(){
+  const hoje=todayISO(), [s0,s1]=intervaloPeriodo('semana',hoje), [m0,m1]=intervaloPeriodo('mes',hoje);
+  const pagas=state.despesas.filter(d=>d.estado==='pago'); const soma=(a,b)=>pagas.filter(d=>d.data>=a&&d.data<=b).reduce((s,d)=>s+Number(d.valor||0),0);
+  return {dia:soma(hoje,hoje),semana:soma(s0,s1),mes:soma(m0,m1)};
+}
+
+/* =================================================================
+   35. TRANSPORTE ESCOLAR
+   Inscrições (aluno ↔ rota), tarifa, pagamentos por mês e dívidas.
+   Os pagamentos entram no livro de caixa/banco automaticamente.
+================================================================== */
+const ymNum=(a,m)=>a*12+m;
+function parseYM(s){ const [a,m]=String(s||'').split('-').map(Number); return a? {ano:a,mes:(m||1)-1}:null; }
+function mesesInsc(i){
+  const ini=parseYM(i.desde); if(!ini) return [];
+  const h=new Date(); let fim={ano:h.getFullYear(),mes:h.getMonth()}; const at=parseYM(i.ate);
+  if(at&&ymNum(at.ano,at.mes)<ymNum(fim.ano,fim.mes)) fim=at;
+  const L=[]; for(let k=ymNum(ini.ano,ini.mes);k<=ymNum(fim.ano,fim.mes);k++) L.push({ano:Math.floor(k/12),mes:k%12}); return L;
+}
+const pagosInsc=id=>(state.transportePagamentos||[]).filter(p=>p.inscricaoId===id&&p.estado!=='anulado');
+const pagoMesInsc=(id,ano,mes)=>r2(pagosInsc(id).filter(p=>Number(p.ano)===ano&&Number(p.mes)===mes).reduce((s,p)=>s+Number(p.valor||0),0));
+function mesesDividaInsc(i){ return mesesInsc(i).map(m=>({...m,falta:r2(Number(i.valor||0)-pagoMesInsc(i.id,m.ano,m.mes))})).filter(m=>m.falta>0.004); }
+const dividaInsc=i=>r2(mesesDividaInsc(i).reduce((s,m)=>s+m.falta,0));
+function inscAtivaNoMes(i,ano,mes){ const ini=parseYM(i.desde); if(!ini) return false; const k=ymNum(ano,mes); if(k<ymNum(ini.ano,ini.mes)) return false; const at=parseYM(i.ate); return !(at&&k>ymNum(at.ano,at.mes)); }
+const rotaDe=i=>(state.rotasTransporte||[]).find(r=>r.id===i.rotaId)||{nome:'(rota removida)'};
+const alunoDe=i=>state.alunos.find(a=>a.id===i.alunoId)||{nome:'(aluno removido)'};
+function resumoTransporte(ano,mes){
+  const ins=state.transporteInscricoes||[]; const act=ins.filter(i=>inscAtivaNoMes(i,ano,mes));
+  const prevista=act.reduce((s,i)=>s+Number(i.valor||0),0);
+  const recebida=(state.transportePagamentos||[]).filter(p=>p.estado!=='anulado'&&Number(p.ano)===ano&&Number(p.mes)===mes).reduce((s,p)=>s+Number(p.valor||0),0);
+  const divida=ins.reduce((s,i)=>s+dividaInsc(i),0);
+  return {inscritos:ins.filter(i=>i.estado!=='terminado').length,activosMes:act.length,prevista:r2(prevista),recebida:r2(recebida),divida:r2(divida)};
+}
+function setTr(k,v){ navigate('transporte',{...state.viewParams,[k]:v}); }
+function renderTransporte(){
+  const tab=state.viewParams.tab||'inscritos';
+  const tabs=[['inscritos','Alunos inscritos'],['rotas','Rotas e tarifas'],['pagamentos','Pagamentos'],['receitas','Receitas']];
+  const corpo={inscritos:trInscritos,rotas:trRotas,pagamentos:trPagamentos,receitas:trReceitas}[tab]||trInscritos;
+  return `<div class="tabs">${tabs.map(([id,l])=>`<div class="tab ${tab===id?'active':''}" onclick="navigate('transporte',{tab:'${id}'})">${l}</div>`).join('')}</div>${corpo()}`;
+}
+const mesAnoSel=()=>{ const p=state.viewParams, h=new Date(); return {mes:p.mes!==undefined&&p.mes!==''?Number(p.mes):h.getMonth(),ano:p.ano?Number(p.ano):h.getFullYear()}; };
+function trInscritos(){
+  const {mes,ano}=mesAnoSel(), p=state.viewParams, frota=p.rota||'', fest=p.est||'', busca=(p.busca||'').toLowerCase(), h=new Date();
+  const R=resumoTransporte(ano,mes), gestor=canEditModule('diretor','financeiro');
+  docInfoAtual={titulo:'TRANSPORTE ESCOLAR — ALUNOS INSCRITOS',sub:`${MESES[mes]}/${ano} · Emitido em ${fmtDate(todayISO())}`};
+  const linhas=(state.transporteInscricoes||[]).filter(i=>inscAtivaNoMes(i,ano,mes)&&(!frota||i.rotaId===frota)&&(!busca||alunoDe(i).nome.toLowerCase().includes(busca))).map(i=>{
+    const pago=pagoMesInsc(i.id,ano,mes), v=Number(i.valor||0), falta=r2(Math.max(0,v-pago));
+    const passado=ymNum(ano,mes)<ymNum(h.getFullYear(),h.getMonth());
+    const est=falta<=0.004?['badge-ok','Pago','pago']:pago>0?['badge-warn','Parcial','parcial']:[passado?'badge-danger':'badge-gray',passado?'Em dívida':'Pendente','pendente'];
+    return {i,pago,v,falta,est};
+  }).filter(x=>!fest||x.est[2]===fest||(fest==='pendente'&&x.falta>0.004)).sort((a,b)=>alunoDe(a.i).nome.localeCompare(alunoDe(b.i).nome));
+  const rows=linhas.map(({i,pago,v,falta,est})=>{ const a=alunoDe(i), t=alunoTurma(a);
+    return `<tr><td><b>${esc(a.nome)}</b></td><td>${esc(t?turmaLabel(t):'')}</td><td>${esc(rotaDe(i).nome)}${i.paragem?`<div class="faint">${esc(i.paragem)}</div>`:''}</td><td>${fmtMZN(v)}</td><td>${fmtMZN(pago)}</td><td>${fmtMZN(falta)}</td>
+      <td>${dividaInsc(i)>0?`<b style="color:var(--danger)">${fmtMZN(dividaInsc(i))}</b>`:fmtMZN(0)}</td><td><span class="badge ${est[0]}">${est[1]}</span></td>
+      <td class="row-actions" style="white-space:nowrap;"><button class="btn btn-ok btn-sm" onclick="pagarTransporte('${i.id}')">Receber</button>
+        <button class="btn btn-outline btn-sm" onclick="histTransporte('${i.id}')">Histórico</button><button class="btn btn-outline btn-sm" onclick="editInscricaoTransporte('${i.id}')">Editar</button>
+        ${i.estado!=='terminado'?`<button class="btn btn-danger btn-sm" onclick="terminarTransporte('${i.id}')">Terminar</button>`:''}</td></tr>`; }).join('');
+  const selMes=`<select onchange="setTr('mes',this.value)" style="width:auto;">${MESES.map((m,k)=>`<option value="${k}" ${k===mes?'selected':''}>${m}</option>`).join('')}</select><select onchange="setTr('ano',this.value)" style="width:auto;">${[ano-1,ano,ano+1].map(y=>`<option ${y===ano?'selected':''}>${y}</option>`).join('')}</select>`;
+  return `<div class="grid-cols cols-4" style="margin-bottom:14px;">
+    <div class="kpi"><div class="lbl">🚌 Inscritos activos</div><div class="val">${R.inscritos}</div><div class="sub">${R.activosMes} em ${MESES[mes]}</div></div>
+    <div class="kpi"><div class="lbl">Receita prevista (${MESES[mes]})</div><div class="val">${fmtMZN(R.prevista)}</div></div>
+    <div class="kpi"><div class="lbl">Recebida (${MESES[mes]})</div><div class="val" style="color:var(--ok)">${fmtMZN(R.recebida)}</div></div>
+    <div class="kpi"><div class="lbl">Total em dívida</div><div class="val" style="color:var(--danger)">${fmtMZN(R.divida)}</div><div class="sub">todos os meses</div></div></div>
+  <div class="card"><div class="card-head"><h3>Alunos com transporte (${linhas.length})</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">${selMes}
+    <select onchange="setTr('rota',this.value)" style="width:auto;"><option value="">Todas as rotas</option>${(state.rotasTransporte||[]).map(r=>`<option value="${r.id}" ${frota===r.id?'selected':''}>${esc(r.nome)}</option>`).join('')}</select>
+    <select onchange="setTr('est',this.value)" style="width:auto;"><option value="">Todos os estados</option><option value="pago" ${fest==='pago'?'selected':''}>Pagos</option><option value="pendente" ${fest==='pendente'?'selected':''}>Com pagamento pendente</option></select>
+    <input type="search" placeholder="Pesquisar aluno…" value="${esc(p.busca||'')}" onchange="setTr('busca',this.value)" style="width:150px;">
+    <button class="btn btn-primary btn-sm" onclick="editInscricaoTransporte()">+ Inscrever aluno</button></div></div>
+    ${tableShell(['Aluno','Turma','Rota','Valor mensal','Pago no mês','Falta no mês','Dívida total','Estado do mês','Acções'],rows,{emptyMsg:'Sem alunos inscritos neste mês/filtro.'})}</div>`;
+}
+function editInscricaoTransporte(id){
+  const rotas=state.rotasTransporte||[]; if(!rotas.length){ toast('Crie primeiro uma rota (separador "Rotas e tarifas").','err'); return; }
+  const x=id? state.transporteInscricoes.find(i=>i.id===id):null;
+  const ocupados=new Set((state.transporteInscricoes||[]).filter(i=>i.estado!=='terminado'&&i.id!==id).map(i=>i.alunoId));
+  const alunos=state.alunos.filter(a=>a.estado!=='inativo'&&!ocupados.has(a.id)).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const campos=[...(id?[]:[{key:'alunoId',label:'Aluno',type:'select',required:true,options:[['','— Seleccionar —'],...alunos.map(a=>[a.id,`${a.nome}${alunoTurma(a)?' — '+turmaLabel(alunoTurma(a)):''}`])]}]),
+    {key:'rotaId',label:'Rota',type:'select',required:true,half:true,options:[['','— Seleccionar —'],...rotas.map(r=>[r.id,`${r.nome} (${fmtMZN(r.tarifaMensal)})`])]},
+    {key:'valor',label:'Valor mensal (MT)',type:'number',step:'0.01',half:true,help:'Deixe vazio para usar a tarifa da rota.'},
+    {key:'desde',label:'Início do serviço',type:'date',required:true,half:true},{key:'paragem',label:'Paragem / local de recolha',half:true},{key:'observacoes',label:'Observações'}];
+  openFormModal({title:id?`Editar transporte — ${alunoDe(x).nome}`:'Inscrever aluno no transporte',fields:campos,
+    initial:x?{rotaId:x.rotaId,valor:x.valor,desde:(x.desde||'')+'-01',paragem:x.paragem||'',observacoes:x.observacoes||''}:{desde:todayISO()},
+    onSubmit:async d=>{
+      const rota=rotas.find(r=>r.id===d.rotaId); const valor=d.valor!==null&&d.valor!==''?Number(d.valor):Number(rota.tarifaMensal||0);
+      if(!(valor>0)) throw new Error('Defina uma tarifa maior que zero (na rota ou aqui).');
+      const doc={rotaId:d.rotaId,valor,desde:String(d.desde).slice(0,7),paragem:d.paragem||'',observacoes:d.observacoes||''};
+      if(id) await db.collection('transporteInscricoes').doc(id).update(doc);
+      else{ if(!d.alunoId) throw new Error('Escolha o aluno.'); await db.collection('transporteInscricoes').add({...doc,alunoId:d.alunoId,estado:'activo',criadoPor:state.nomeUtilizador||'',criadoEm:new Date().toISOString()}); }
+      toast('Transporte guardado.','ok'); }});
+}
+function terminarTransporte(id){
+  const i=state.transporteInscricoes.find(x=>x.id===id), h=new Date(), ym=`${h.getFullYear()}-${pad2(h.getMonth()+1)}`;
+  confirmAction(`Terminar o transporte de ${alunoDe(i).nome}? Deixa de ser cobrado a partir do mês seguinte (${MESES[h.getMonth()]} ainda conta). Os pagamentos ficam no histórico.`,async()=>{
+    await db.collection('transporteInscricoes').doc(id).update({estado:'terminado',ate:ym}); toast('Transporte terminado.','ok'); });
+}
+function pagarTransporte(id){
+  const i=state.transporteInscricoes.find(x=>x.id===id); const ini=parseYM(i.desde); const h=new Date(); const op=[];
+  for(let k=ymNum(ini.ano,ini.mes);k<=ymNum(h.getFullYear(),11);k++){ const a=Math.floor(k/12), m=k%12; if(!inscAtivaNoMes(i,a,m)) continue; const falta=r2(Number(i.valor||0)-pagoMesInsc(id,a,m)); if(falta>0.004) op.push({a,m,falta}); }
+  if(!op.length){ toast('Sem valores em aberto para este aluno.','ok'); return; }
+  openFormModal({title:`Receber transporte — ${alunoDe(i).nome}`,
+    fields:[{key:'ref',label:'Mês a pagar',type:'select',required:true,options:op.map(o=>[`${o.a}-${o.m}`,`${MESES[o.m]}/${o.a} — falta ${fmtMZN(o.falta)}`])},
+      {key:'valor',label:'Valor recebido (MT)',type:'number',step:'0.01',required:true,half:true},{key:'data',label:'Data',type:'date',required:true,half:true},
+      {key:'formaPagamento',label:'Forma de pagamento',type:'select',options:FORMAS_PAGAMENTO,half:true},{key:'documento',label:'Referência (talão / transferência)',half:true}],
+    initial:{ref:`${op[0].a}-${op[0].m}`,valor:op[0].falta,data:todayISO(),formaPagamento:'Numerário'},submitLabel:'Registar pagamento',
+    onSubmit:async d=>{
+      const [a,m]=d.ref.split('-').map(Number), o=op.find(x=>x.a===a&&x.m===m), v=r2(d.valor);
+      if(!(v>0)) throw new Error('Valor inválido.'); if(v>o.falta+0.004) throw new Error(`O valor excede o que falta em ${MESES[m]}/${a}: ${fmtMZN(o.falta)}.`);
+      const {numero}=await proximoNumero('transporte','TR',4);
+      await db.collection('transportePagamentos').add({numero,inscricaoId:id,alunoId:i.alunoId,rotaId:i.rotaId,mes:m,ano:a,valor:v,data:d.data,formaPagamento:d.formaPagamento,documento:d.documento||'',estado:'pago',registadoPor:state.nomeUtilizador||'',criadoEm:new Date().toISOString()});
+      toast(`Pagamento ${numero} registado. Pode imprimir o recibo no histórico.`,'ok'); }});
+}
+function anularPagTransporte(id){
+  const p=state.transportePagamentos.find(x=>x.id===id);
+  confirmAction(`Anular o pagamento ${p.numero} de ${fmtMZN(p.valor)}? Sai do livro de caixa/banco e a dívida volta a aparecer.`,async()=>{
+    await db.collection('transportePagamentos').doc(id).update({estado:'anulado',anuladoPor:state.nomeUtilizador||'',anuladoEm:new Date().toISOString()}); toast('Pagamento anulado.','ok'); });
+}
+function printReciboTransporte(id){
+  const p=state.transportePagamentos.find(x=>x.id===id); if(!p) return; const a=state.alunos.find(x=>x.id===p.alunoId)||{nome:''}, t=alunoTurma(a), r=(state.rotasTransporte||[]).find(x=>x.id===p.rotaId)||{};
+  imprimirSpec({titulo:`RECIBO DE TRANSPORTE ESCOLAR N.º ${p.numero}`,sub:`Data: ${fmtDate(p.data)}${p.estado==='anulado'?' · ANULADO':''}`,
+    info:[['Aluno',a.nome],['Turma',t?turmaLabel(t):''],['Encarregado',a.encarregadoNome||''],['Rota',r.nome||''],['Mês de referência',`${MESES[p.mes]}/${p.ano}`],['Forma de pagamento',p.formaPagamento||''],['Referência',p.documento||'']],
+    tabelas:[{titulo:'',cols:['Descrição','Valor'],rows:[[`Transporte escolar — ${MESES[p.mes]}/${p.ano}`,fmtMZN(p.valor)],['TOTAL PAGO',fmtMZN(p.valor)]]}],
+    assinaturas:[{label:'Recebido por',nome:p.registadoPor||''},{label:'Encarregado de Educação'}]});
+}
+function histTransporte(id){
+  const i=state.transporteInscricoes.find(x=>x.id===id), gestor=canEditModule('diretor','financeiro');
+  const pag=(state.transportePagamentos||[]).filter(p=>p.inscricaoId===id).sort((a,b)=>(b.data||'').localeCompare(a.data||'')||(b.numero||'').localeCompare(a.numero||''));
+  const meses=mesesInsc(i).reverse();
+  openModal(`<div class="modal-head"><h3>Transporte — ${esc(alunoDe(i).nome)}</h3><button class="modal-close" onclick="closeModal()">✕</button></div><div class="modal-body">
+    <p class="faint">Rota: <b>${esc(rotaDe(i).nome)}</b> · Valor mensal: <b>${fmtMZN(i.valor)}</b> · Desde ${MESES[parseYM(i.desde).mes]}/${parseYM(i.desde).ano} · Dívida: <b style="color:var(--danger)">${fmtMZN(dividaInsc(i))}</b></p>
+    <h4 style="margin:10px 0 6px;">Meses</h4>${tableShell(['Mês','Valor','Pago','Falta'],meses.map(m=>{ const pg=pagoMesInsc(id,m.ano,m.mes); const f=r2(Number(i.valor)-pg); return `<tr><td>${MESES[m.mes]}/${m.ano}</td><td>${fmtMZN(i.valor)}</td><td>${fmtMZN(pg)}</td><td>${f>0.004?`<b style="color:var(--danger)">${fmtMZN(f)}</b>`:'—'}</td></tr>`; }).join(''))}
+    <h4 style="margin:14px 0 6px;">Pagamentos</h4>${tableShell(['Recibo','Data','Mês','Valor','Forma','Estado',''],pag.map(p=>`<tr><td>${esc(p.numero||'')}</td><td>${fmtDate(p.data)}</td><td>${MESES[p.mes]}/${p.ano}</td><td>${fmtMZN(p.valor)}</td><td>${esc(p.formaPagamento||'')}</td><td>${p.estado==='anulado'?'<span class="badge badge-danger">Anulado</span>':'<span class="badge badge-ok">Pago</span>'}</td>
+      <td class="row-actions" style="white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="printReciboTransporte('${p.id}')">Recibo</button>${gestor&&p.estado!=='anulado'?` <button class="btn btn-danger btn-sm" onclick="anularPagTransporte('${p.id}')">Anular</button>`:''}</td></tr>`).join(''),{emptyMsg:'Sem pagamentos.'})}
+    </div><div class="modal-foot"><button class="btn btn-ok" onclick="closeModal();pagarTransporte('${id}')">Receber pagamento</button><button class="btn btn-outline" onclick="closeModal()">Fechar</button></div>`,{wide:true});
+}
+function trRotas(){
+  const gestor=canEditModule('diretor','financeiro'), {mes,ano}=mesAnoSel(); docInfoAtual={titulo:'TRANSPORTE ESCOLAR — ROTAS E TARIFAS',sub:'Emitido em '+fmtDate(todayISO())};
+  const rows=(state.rotasTransporte||[]).slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(r=>{ const ins=(state.transporteInscricoes||[]).filter(i=>i.rotaId===r.id&&i.estado!=='terminado');
+    return `<tr><td><b>${esc(r.nome)}</b></td><td>${esc(r.percurso||'')}</td><td>${fmtMZN(r.tarifaMensal)}</td><td>${esc(r.viatura||'')}</td><td>${esc(r.motorista||'')}</td><td>${ins.length}</td><td>${fmtMZN(ins.reduce((s,i)=>s+Number(i.valor||0),0))}</td>
+      <td class="row-actions" style="white-space:nowrap;">${gestor?`<button class="btn btn-outline btn-sm" onclick="editRotaTransporte('${r.id}')">Editar</button> <button class="btn btn-danger btn-sm" onclick="removerRota('${r.id}')">Remover</button>`:''}</td></tr>`; }).join('');
+  return `<div class="card"><div class="card-head"><h3>Rotas e tarifas</h3>${gestor?`<button class="btn btn-primary btn-sm" onclick="editRotaTransporte()">+ Nova rota</button>`:''}</div>
+    ${tableShell(['Rota','Percurso','Tarifa mensal','Viatura','Motorista','Inscritos','Receita mensal prevista','Acções'],rows,{emptyMsg:gestor?'Ainda não há rotas. Crie a primeira.':'Ainda não há rotas. Peça ao Financeiro ou Director.'})}</div>`;
+}
+function editRotaTransporte(id){
+  if(!canEditModule('diretor','financeiro')){ toast('Sem permissão.','err'); return; } const r=id? state.rotasTransporte.find(x=>x.id===id):null;
+  openFormModal({title:id?'Editar rota':'Nova rota',fields:[{key:'nome',label:'Nome da rota',required:true},{key:'percurso',label:'Percurso / paragens',type:'textarea'},
+    {key:'tarifaMensal',label:'Tarifa mensal (MT)',type:'number',step:'0.01',required:true,half:true},{key:'viatura',label:'Viatura (matrícula)',half:true},{key:'motorista',label:'Motorista',half:true}],
+    initial:r||{},onSubmit:async d=>{ const doc={nome:d.nome.trim(),percurso:d.percurso||'',tarifaMensal:Number(d.tarifaMensal||0),viatura:d.viatura||'',motorista:d.motorista||''};
+      if(!(doc.tarifaMensal>0)) throw new Error('A tarifa tem de ser maior que zero.');
+      if(id) await db.collection('rotasTransporte').doc(id).update(doc); else await db.collection('rotasTransporte').add({...doc,criadoEm:new Date().toISOString()}); toast('Rota guardada.','ok'); }});
+}
+function removerRota(id){
+  if((state.transporteInscricoes||[]).some(i=>i.rotaId===id)){ toast('Esta rota tem alunos inscritos (activos ou no histórico) e não pode ser removida.','err'); return; }
+  deleteDoc('rotasTransporte',id,'rota');
+}
+function trPagamentos(){
+  const p=state.viewParams, de=p.de||primeiroDiaMes(), ate=p.ate||hojeISO(), gestor=canEditModule('diretor','financeiro');
+  docInfoAtual={titulo:'TRANSPORTE ESCOLAR — PAGAMENTOS',sub:`${fmtDate(de)} a ${fmtDate(ate)}`};
+  const l=(state.transportePagamentos||[]).filter(x=>x.data>=de&&x.data<=ate).sort((a,b)=>(b.data||'').localeCompare(a.data||'')||(b.numero||'').localeCompare(a.numero||''));
+  const tot=l.filter(x=>x.estado!=='anulado').reduce((s,x)=>s+Number(x.valor||0),0);
+  const rows=l.map(x=>{ const a=state.alunos.find(y=>y.id===x.alunoId)||{nome:'(removido)'}; const r=(state.rotasTransporte||[]).find(y=>y.id===x.rotaId)||{nome:''};
+    return `<tr><td>${esc(x.numero||'')}</td><td>${fmtDate(x.data)}</td><td><b>${esc(a.nome)}</b></td><td>${esc(r.nome)}</td><td>${MESES[x.mes]}/${x.ano}</td><td>${fmtMZN(x.valor)}</td><td>${esc(x.formaPagamento||'')}</td><td>${x.estado==='anulado'?'<span class="badge badge-danger">Anulado</span>':'<span class="badge badge-ok">Pago</span>'}</td>
+      <td class="row-actions" style="white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="printReciboTransporte('${x.id}')">Recibo</button>${gestor&&x.estado!=='anulado'?` <button class="btn btn-danger btn-sm" onclick="anularPagTransporte('${x.id}')">Anular</button>`:''}</td></tr>`; }).join('');
+  return `<div class="card"><div class="card-head"><h3>Pagamentos de transporte (${l.length}) · Total: ${fmtMZN(tot)}</h3><div style="display:flex;gap:8px;"><input type="date" value="${esc(de)}" onchange="setTr('de',this.value)"><input type="date" value="${esc(ate)}" onchange="setTr('ate',this.value)"></div></div>
+    ${tableShell(['Recibo','Data','Aluno','Rota','Mês','Valor','Forma','Estado','Acções'],rows,{emptyMsg:'Sem pagamentos neste período.'})}</div>`;
+}
+function trReceitas(){
+  const {mes,ano}=mesAnoSel(); docInfoAtual={titulo:'TRANSPORTE ESCOLAR — RECEITAS',sub:`${MESES[mes]}/${ano} · Emitido em ${fmtDate(todayISO())}`};
+  const rotas=state.rotasTransporte||[];
+  const porRota=rotas.map(r=>{ const ins=(state.transporteInscricoes||[]).filter(i=>i.rotaId===r.id); const act=ins.filter(i=>inscAtivaNoMes(i,ano,mes));
+    const prev=act.reduce((s,i)=>s+Number(i.valor||0),0);
+    const rec=(state.transportePagamentos||[]).filter(p=>p.rotaId===r.id&&p.estado!=='anulado'&&Number(p.ano)===ano&&Number(p.mes)===mes).reduce((s,p)=>s+Number(p.valor||0),0);
+    return [r.nome,String(act.length),fmtMZN(prev),fmtMZN(rec),fmtMZN(ins.reduce((s,i)=>s+dividaInsc(i),0))]; });
+  const meses=MESES.map((m,k)=>{ const R=resumoTransporte(ano,k); return [m,String(R.activosMes),fmtMZN(R.prevista),fmtMZN(R.recebida),fmtMZN(Math.max(0,R.prevista-R.recebida))]; });
+  const totA=resumoTransporte(ano,mes);
+  return `<div class="card" style="margin-bottom:14px;"><div class="card-head"><h3>Receitas do transporte escolar</h3><div style="display:flex;gap:8px;"><select onchange="setTr('mes',this.value)" style="width:auto;">${MESES.map((m,k)=>`<option value="${k}" ${k===mes?'selected':''}>${m}</option>`).join('')}</select>
+    <select onchange="setTr('ano',this.value)" style="width:auto;">${[ano-1,ano,ano+1].map(y=>`<option ${y===ano?'selected':''}>${y}</option>`).join('')}</select></div></div>
+    <p class="faint">Prevista: <b>${fmtMZN(totA.prevista)}</b> · Recebida: <b>${fmtMZN(totA.recebida)}</b> · Dívida total: <b style="color:var(--danger)">${fmtMZN(totA.divida)}</b></p></div>
+  <div class="card"><div class="card-head"><h3>Por rota — ${MESES[mes]}/${ano}</h3></div>${tableShell(['Rota','Alunos no mês','Receita prevista','Recebida','Dívida total da rota'],porRota.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join(''),{emptyMsg:'Sem rotas.'})}</div>
+  <div class="card" style="margin-top:14px;"><div class="card-head"><h3>Mês a mês — ${ano}</h3></div>${tableShell(['Mês','Alunos','Receita prevista','Recebida (referente ao mês)','Em falta'],meses.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join(''))}</div>`;
+}
+
+/* ---- Painel do Director: novos indicadores ---- */
+function dashOpsHtml(){
+  try{
+    const h=new Date(), mes=h.getMonth(), ano=h.getFullYear();
+    const al=listaAniv({quem:'alunos'}), hojeAl=al.filter(x=>x.dias===0), doMes=al.filter(x=>x.mm===mes).length;
+    const prox=listaAniv({quem:'todos'}).filter(x=>x.dias<=30).sort((a,b)=>a.dias-b.dias).slice(0,6);
+    const C=stockCalc(), pes=pessoasRefeicao(), prods=state.stockProdutos||[];
+    const baixos=prods.filter(p=>{ const e=estadoStock(p,C.prods[p.id],pes)[1]; return e==='Esgotado'||e==='Abaixo do mínimo'; });
+    const hoje=todayISO(); const consumoHoje=C.movs.filter(m=>m.tipo==='saida'&&m.data===hoje&&(m.motivo||'Consumo')==='Consumo').reduce((s,m)=>s+(C.custo[m.id]||0),0);
+    const td=totaisDespesas(), tr=resumoTransporte(ano,mes);
+    return `<h3 style="margin:22px 0 10px;">Operações</h3>
+    <div class="grid-cols cols-4" style="margin-bottom:14px;">
+      <div class="kpi"><div class="lbl">🎂 Alunos aniversariantes no mês</div><div class="val">${doMes}</div><div class="sub">${hojeAl.length?'🎉 hoje: '+hojeAl.map(x=>esc(x.nome.split(' ')[0])).join(', '):'ninguém hoje'}</div></div>
+      <div class="kpi"><div class="lbl">📦 Produtos em stock</div><div class="val">${prods.length}</div><div class="sub">valor ${fmtMZN(Object.values(C.prods).reduce((s,o)=>s+o.valor,0))}</div></div>
+      <div class="kpi"><div class="lbl">⚠️ Abaixo do mínimo</div><div class="val" style="${baixos.length?'color:var(--danger)':''}">${baixos.length}</div><div class="sub">${baixos.slice(0,3).map(x=>esc(x.nome)).join(', ')||'tudo em ordem'}</div></div>
+      <div class="kpi"><div class="lbl">🍽️ Consumo de alimentos hoje</div><div class="val">${fmtMZN(consumoHoje)}</div><div class="sub">${pes.total} pessoas previstas</div></div></div>
+    <div class="grid-cols cols-4" style="margin-bottom:14px;">
+      <div class="kpi"><div class="lbl">Despesas pagas — hoje</div><div class="val">${fmtMZN(td.dia)}</div></div>
+      <div class="kpi"><div class="lbl">Despesas pagas — semana</div><div class="val">${fmtMZN(td.semana)}</div></div>
+      <div class="kpi"><div class="lbl">Despesas pagas — mês</div><div class="val">${fmtMZN(td.mes)}</div></div>
+      <div class="kpi"><div class="lbl">🚌 Inscritos no transporte</div><div class="val">${tr.inscritos}</div></div></div>
+    <div class="grid-cols cols-4" style="margin-bottom:14px;">
+      <div class="kpi"><div class="lbl">Transporte — receita prevista</div><div class="val">${fmtMZN(tr.prevista)}</div><div class="sub">${MESES[mes]}</div></div>
+      <div class="kpi"><div class="lbl">Transporte — recebida</div><div class="val" style="color:var(--ok)">${fmtMZN(tr.recebida)}</div><div class="sub">${MESES[mes]}</div></div>
+      <div class="kpi"><div class="lbl">Transporte — em dívida</div><div class="val" style="color:var(--danger)">${fmtMZN(tr.divida)}</div><div class="sub">todos os meses</div></div></div>
+    <div class="card"><div class="card-head"><h3>Próximos aniversários (alunos e trabalhadores)</h3><button class="btn btn-outline btn-sm" onclick="navigate('aniversarios',{})">Ver todos</button></div>
+      ${prox.length?prox.map(x=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f0f2f5;"><span>${x.dias===0?'🎂 ':''}${esc(x.nome)} <span class="faint">(${x.tipo}${x.turma?' · '+esc(x.turma):''})</span></span><b>${pad2(x.dd)}/${pad2(x.mm+1)} · ${quandoAniv(x.dias)}</b></div>`).join(''):'<p class="faint">Sem aniversários nos próximos 30 dias.</p>'}</div>`;
+  }catch(e){ console.error('dashOps',e); return ''; }
+}
+
+/* =================================================================
    21. CONFIGURAÇÕES  (apenas Director)
 ================================================================== */
 function renderConfig(){
@@ -5090,7 +5658,7 @@ async function executarResetSistema(pass){
       snap = await db.collection(col).get();
     }
   };
-  for(const col of COLLECTIONS.concat(COLLECTIONS_FIN,COLLECTIONS_SERV,COLLECTIONS_RH)) await wipe(col);
+  for(const col of COLLECTIONS.concat(COLLECTIONS_FIN,COLLECTIONS_SERV,COLLECTIONS_RH,COLLECTIONS_OPS)) await wipe(col);
   await wipe('users', user.uid);                 // todos os outros utilizadores
   // Apaga documentos de configuração
   for(const id of ['school','legal','descontos','encargos','niveis','financeiro','contadores']){
